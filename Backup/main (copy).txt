@@ -1,0 +1,62 @@
+import discord
+import os
+from keep_alive import keep_alive
+from discord.ext import commands
+import productive
+
+intents = discord.Intents.default()
+intents.message_content = True
+client = commands.Bot(command_prefix='<', intents=intents)
+
+client.remove_command('help')
+
+@client.event
+async def on_ready():
+    print("Bot Online")
+
+
+@client.command()
+async def load(ctx, extension):
+    client.load_extension(f'cogs.{extension}')
+
+
+@client.command()
+async def unload(ctx, extension):
+    client.unload_extension(f'cogs.{extension}')
+
+
+for filename in os.listdir('./cogs'):
+    if filename.endswith('.py'):
+        client.load_extension(f'cogs.{filename[:-3]}')
+
+
+# help
+@client.command()
+async def help(ctx):
+    embed = discord.Embed(
+        title="Berikut list command bot",
+        description="ketik dengan huruf kecil",
+        colour=discord.Color.from_rgb(0, 230, 64)
+    )
+    embed.set_thumbnail(url='https://cdn.discordapp.com/attachments/887546857180516359/921423025218420836/LOGO_CE_tok.png')
+    embed.add_field(name="<tugas", value="Menampilkan list tugas kita", inline=False)
+    embed.add_field(name="<dosen", value="Menampilkan nama dosen & gelar", inline=False)
+    embed.add_field(name="<jadwal", value="Menampilkan jadwal matkul", inline=False)
+    embed.add_field(name="<pj", value="Menampilkan nama PJ Dosen", inline=False)
+    embed.add_field(name="<nrp", value="Menampilkan daftar nama kelas TKB", inline=False)
+    embed.add_field(name="<hp", value="Menampilkan daftar No. Telepon dosen", inline=False)
+    embed.add_field(name="<ping", value="Menampilkan ping bot", inline=False)
+    embed.add_field(name="<quote", value="Menampilkan quote random", inline=False)
+    embed.add_field(name="<cat", value="Menampilkan fakta menarik tentang kucing", inline=False)
+    embed.add_field(name="<sholat", value="Menampilkan jadwal sholat", inline=False)
+    await ctx.send(embed=embed)
+
+
+# ping
+@client.command()
+async def ping(ctx):
+    await ctx.send(f'Ping bot {round(client.latency * 1000)}ms')
+
+
+keep_alive()
+client.run(os.environ['TOKEN'])
