@@ -21,7 +21,7 @@ class fun(commands.Cog):
         for i in range(6):
           acak=str(random.randrange(0,9))
           angka+=acak
-        if (int(angka)<500000) and (angka[0] != '0'):
+        if (int(angka)<600000) and (angka[0] != '0'):
           kondisi = False
         else:
           angka = ""
