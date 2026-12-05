@@ -1,0 +1,279 @@
+# AGENTS.md
+
+Dokumen ini adalah panduan kerja untuk agent AI yang berkontribusi pada **TKB-Bot**.
+Baca dokumen ini sebelum mengubah kode, dependency, atau konfigurasi.
+
+## 1. Ringkasan Proyek
+
+TKB-Bot adalah bot Discord untuk kelas TKB. Bot berjalan sebagai proses Python biasa
+di homeserver, tanpa konfigurasi Replit lagi.
+
+- Prefix command: `>`
+- Entry point: `main.py`
+- Arsitektur: Discord bot berbasis cog (`discord.ext.commands.Cog`)
+- Runtime: Python 3.11+ (sudah diuji dengan Python 3.14)
+- Dependency manager: Poetry
+- HTTP client: `aiohttp` (async), bukan `requests`
+- Environment: `.env` dimuat otomatis dengan `python-dotenv`
+
+## 2. Stack dan Dependency
+
+Dependency utama ada di `pyproject.toml`:
+
+- `discord.py` (`^2.3.2`, lockfile saat ini 2.7.1)
+- `aiohttp` (`^3.14`)
+- `python-dotenv` (`^1.0`)
+- `pytz` (`2023.3.post1`) — masih dipakai, rencananya diganti `zoneinfo`
+
+Dependency development, lint, dan test belum ditambahkan.
+
+## 3. Struktur Proyek
+
+```text
+main.py                 # entry point, intents, loader cog, help, ping, error handler
+cogs/
+  fun.py                # command hiburan dan API eksternal
+  productive.py         # command akademik (saat ini seluruh command dikomentari)
+.env.example            # template environment
+.gitignore              # .env dan file lokal tidak boleh masuk Git
+README.md               # dokumentasi untuk manusia
+poetry.lock             # lockfile dependency
+pyproject.toml          # metadata dan dependency Poetry
+```
+
+## 4. Setup Lokal
+
+```bash
+poetry env use python3
+poetry install --no-root
+cp .env.example .env
+chmod 600 .env
+```
+
+Pastikan `poetry` tersedia di `PATH`. Jika belum, install sesuai dokumentasi resmi
+Poetry terlebih dahulu.
+
+## 5. Konfigurasi dan Rahasia
+
+- `TOKEN` wajib diisi di `.env`.
+- `TOKEN` harus berupa **Bot Token Discord** dari Developer Portal → Applications →
+  Bot → Reset Token.
+- **Bukan** Client Secret, Application ID, Public Key, atau API key layanan lain.
+- Bot Token Discord biasanya terdiri dari 3 bagian yang dipisahkan titik.
+- Aktifkan **Message Content Intent** di Developer Portal (tab Bot → Privileged
+  Gateway Intents). Tanpa intent ini, command prefix `>` tidak akan terbaca.
+- Jangan pernah commit `.env`, token, atau data pribadi.
+- `.env` harus memiliki permission `600`.
+- Jika token pernah bocor, rotasi token di Developer Portal.
+
+## 6. Menjalankan dan Verifikasi
+
+Menjalankan bot:
+
+```bash
+poetry run python main.py
+```
+
+Cek sintaks:
+
+```bash
+poetry run python -m compileall -q main.py cogs
+```
+
+Cek semua cog bisa dimuat tanpa connect ke Discord:
+
+```bash
+poetry run python - <<'PY'
+import asyncio
+import main
+
+async def check():
+    await main.load()
+    print("commands:", sorted(c.name for c in main.client.commands))
+    cog = main.client.get_cog("fun")
+    await cog.cog_unload()
+    await main.client.close()
+
+asyncio.run(check())
+PY
+```
+
+Cek guard token (harus exit code 1 dan tidak connect):
+
+```bash
+TOKEN= poetry run python main.py
+```
+
+Jangan menjalankan bot dengan token asli di CI atau automated test.
+
+## 7. Alur Arsitektur
+
+```text
+python main.py
+  -> load .env
+  -> setup logging
+  -> buat Bot dengan Intents.default() + message_content
+  -> main()
+       -> validasi TOKEN
+       -> load semua cogs/*.py
+       -> client.start(TOKEN)
+  -> on_ready: log bot online
+  -> pesan ">command" -> dispatch ke command/cog
+```
+
+Setiap file cog harus menyediakan:
+
+```python
+async def setup(client):
+    await client.add_cog(NamaCog(client))
+```
+
+Command `help` dibuat otomatis dari registry `client.commands`. Agar muncul dengan
+deskripsi yang benar, setiap command wajib memiliki `help=` atau docstring.
+
+## 8. Konvensi Kode
+
+- Gunakan `async`/`await` untuk semua I/O.
+- Jangan memakai `requests` di dalam command async; gunakan `aiohttp`.
+- Gunakan shared `aiohttp.ClientSession` di cog dan tutup di `cog_unload()`.
+- Selalu set timeout untuk request eksternal (saat ini 10 detik).
+- Bungkus request API dengan `try/except`, log exception, dan kirim pesan fallback
+  yang ramah ke user.
+- Gunakan `logging`, bukan `print`.
+- Gunakan `pathlib.Path` untuk path, jangan bergantung pada current working directory.
+- Gunakan intent minimal; jangan memakai `discord.Intents.all()` tanpa alasan kuat.
+- Tambahkan `help=` pada setiap command.
+- Gunakan cooldown untuk command yang memanggil API eksternal.
+- Pertahankan pengecekan NSFW untuk command `nh`.
+- Utamakan perubahan kecil dan terfokus.
+
+## 9. Menambah Command atau Cog
+
+1. Buat file baru di `cogs/`.
+2. Buat class turunan `commands.Cog`.
+3. Tambahkan `help=` pada setiap command.
+4. Sediakan fungsi `async def setup(client)`.
+5. Jika memanggil API eksternal, gunakan pola async + timeout + error handling +
+   cooldown yang sudah ada di `cogs/fun.py`.
+6. Uji dengan script load cog di bagian verifikasi.
+7. Perbarui `README.md` dan daftar command jika perlu.
+
+## 10. Git dan Commit
+
+Gunakan **Conventional Commits**:
+
+```text
+feat(scope): menambah fitur
+fix(scope): memperbaiki bug
+chore(scope): pekerjaan maintenance
+docs: dokumentasi
+build(deps): dependency atau build system
+refactor(scope): refactor tanpa mengubah perilaku
+test(scope): menambah atau memperbaiki test
+```
+
+Contoh:
+
+```text
+fix(fun): handle timeout on external API
+feat(sholat): allow configurable city
+docs: add agent guidelines
+```
+
+Aturan:
+
+- Satu commit untuk satu perubahan logis.
+- Jangan commit `.env` atau file berisi rahasia.
+- Jalankan verifikasi sebelum commit.
+- Jangan menulis ulang history yang sudah di-push tanpa persetujuan.
+
+## 11. Known Issues dan Batasan
+
+- `cogs/productive.py` masih berisi command yang dikomentari dan belum aktif.
+- `pytz` masih dipakai; rencananya diganti `zoneinfo` dari stdlib.
+- `sholat` masih hardcode Kota Surabaya (ID 1638) dan memakai API myquran v1.
+- `quote` bergantung pada ZenQuotes yang memiliki rate limit.
+- Warning `PyNaCl is not installed` dan `davey is not installed` normal karena fitur
+  voice tidak dipakai.
+- `poetry check` masih menghasilkan warning deprecation format `[tool.poetry]`.
+- Belum ada test otomatis, lint, CI, atau remote Git.
+- Jika login gagal dengan `LoginFailure: Improper token has been passed.` atau
+  `401 Unauthorized`, penyebabnya hampir pasti token yang dimasukkan bukan Bot Token
+  Discord yang valid.
+
+## 12. Roadmap Perbaikan dan Fitur
+
+### Sudah selesai
+
+- Migrasi dari Replit ke homeserver.
+- Menghapus `keep_alive`, konfigurasi Replit, dan backup lama.
+- Menambahkan `.env`, `.gitignore`, dan README.
+- Memperketat permission `.env`.
+- Intent minimal + Message Content Intent.
+- Validasi token dan guard startup.
+- HTTP async dengan `aiohttp`, timeout, error handling, dan cooldown.
+- Help otomatis dari registry command.
+- Global `on_command_error`.
+- Logging terstruktur.
+
+### P1 — Kualitas kode dan perilaku bot
+
+| Item | Detail |
+|---|---|
+| Ganti `pytz` | Gunakan `zoneinfo.ZoneInfo("Asia/Jakarta")`, lalu hapus dependency `pytz`. |
+| Modul konfigurasi | Pusatkan prefix, timezone, ID kota sholat, URL API, dan cooldown. |
+| Putuskan `productive.py` | Aktifkan kembali dengan data valid atau hapus dari repo. |
+| Validasi response API | Cek struktur response dan beri fallback jika format berubah. |
+| Sederhanakan `nh` | Gunakan `random.randint(100000, 599999)`. |
+| Type hint dan docstring | Tambahkan pada fungsi dan command yang disentuh. |
+| Rename class | `fun` → `Fun`, `productive` → `Productive` sesuai PEP 8. |
+| Cache/rate limit quote | Kurangi risiko rate limit ZenQuotes. |
+| Test fungsi murni | Test generator ID `nh` dan formatter jadwal sholat. |
+
+### P2 — Tooling, testing, dan deployment
+
+| Item | Detail |
+|---|---|
+| PEP 621 | Migrasi metadata `[tool.poetry]` ke `[project]`. |
+| Lint dan format | Tambahkan `ruff` dan konfigurasinya. |
+| Test | Tambahkan `pytest` dan test untuk logika murni. |
+| Pre-commit | Jalankan lint dan test sebelum commit. |
+| CI | GitHub Actions: install, lint, test, compile. |
+| Deployment | systemd service atau Docker Compose dengan `restart: unless-stopped`. |
+| Logging produksi | Arahkan log ke journald atau file dengan rotasi. |
+| Remote Git | Tambahkan remote dan push repo. |
+| Runbook | Dokumentasikan deploy, restart, dan rotasi token di README. |
+
+### P3 — Fitur jangka panjang
+
+| Item | Detail |
+|---|---|
+| Slash/hybrid commands | Migrasi bertahap tanpa menghilangkan prefix `>`. |
+| Kota sholat configurable | Ganti hardcode ID 1638 dengan konfigurasi. |
+| Database | SQLite untuk fitur tugas, reminder, atau data kelas jika dibutuhkan. |
+| Monitoring | Health check proses dan notifikasi jika bot mati. |
+| Admin commands | Command khusus owner untuk reload cog dan melihat status. |
+
+## 13. Definition of Done
+
+Sebuah perubahan dianggap selesai jika:
+
+- Kode berhasil dikompilasi.
+- Semua cog berhasil dimuat.
+- Command terkait diuji minimal secara manual di server test.
+- Error API memiliki fallback yang jelas.
+- Tidak ada rahasia yang masuk Git.
+- `pyproject.toml` dan `poetry.lock` konsisten jika dependency berubah.
+- Dokumentasi diperbarui jika perilaku atau setup berubah.
+- Commit menggunakan Conventional Commits.
+
+## 14. Larangan
+
+- Jangan commit `.env`, token, API key, atau data pribadi.
+- Jangan hardcode token di kode.
+- Jangan memakai `requests` blocking di dalam async command.
+- Jangan memakai `discord.Intents.all()` tanpa justifikasi.
+- Jangan menghapus `cogs/productive.py` tanpa keputusan eksplisit.
+- Jangan menjalankan bot dengan token asli di CI.
+- Jangan mengirim konten NSFW ke channel non-NSFW.
+- Jangan menambahkan dependency voice (`PyNaCl`, `davey`, `ffmpeg`) tanpa kebutuhan fitur.
