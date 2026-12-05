@@ -1,55 +1,106 @@
-import discord
-import os
 import asyncio
-from dotenv import load_dotenv
+import logging
+import os
+from pathlib import Path
+
+import discord
 from discord.ext import commands
+from dotenv import load_dotenv
 
-load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env'))
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
 
-intents = discord.Intents.all()
-intents.members = True
-client = commands.Bot(command_prefix='>', intents=intents, help_command = None)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+log = logging.getLogger("tkb-bot")
+
+intents = discord.Intents.default()
+intents.message_content = True
+
+client = commands.Bot(
+    command_prefix=">",
+    intents=intents,
+    help_command=None,
+)
 
 
 @client.event
 async def on_ready():
-    print("Bot Online")
+    log.info(
+        "Bot online as %s in %d guild(s)",
+        client.user,
+        len(client.guilds),
+    )
 
-async def load():
-  for filename in os.listdir('./cogs'):
-    if filename.endswith('.py'):
-      await client.load_extension(f'cogs.{filename[:-3]}')
 
-# help
-client.remove_command('help')
-@client.command()
+@client.event
+async def on_command_error(ctx, error):
+    if isinstance(error, commands.CommandNotFound):
+        return
+    if isinstance(error, commands.CommandOnCooldown):
+        await ctx.send(f"Coba lagi dalam {error.retry_after:.1f} detik.")
+        return
+
+    log.error("Command error: %s", error, exc_info=error)
+    await ctx.send("Terjadi kesalahan saat menjalankan command.")
+
+
+@client.command(help="Menampilkan daftar command")
 async def help(ctx):
     embed = discord.Embed(
         title="Berikut list command bot",
-        description="ketik dengan huruf kecil",
-        colour=discord.Color.from_rgb(0, 230, 64)
+        description="Prefix: `>`",
+        colour=discord.Color.from_rgb(0, 230, 64),
     )
-    embed.set_thumbnail(url='https://cdn.discordapp.com/attachments/887546857180516359/921423025218420836/LOGO_CE_tok.png')
-    #embed.add_field(name="<tugas", value="Menampilkan list tugas kita", inline=False)
-    #embed.add_field(name="<dosen", value="Menampilkan nama dosen & gelar", inline=False)
-    #embed.add_field(name="<jadwal", value="Menampilkan jadwal matkul", inline=False)
-    #embed.add_field(name="<pj", value="Menampilkan nama PJ Dosen", inline=False)
-    #embed.add_field(name="<nrp", value="Menampilkan daftar nama kelas TKB", inline=False)
-    #embed.add_field(name="<hp", value="Menampilkan daftar No. Telepon dosen", inline=False)
-    embed.add_field(name=">ping", value="Menampilkan ping bot", inline=False)
-    embed.add_field(name=">quote", value="Menampilkan quote random", inline=False)
-    embed.add_field(name=">cat", value="Menampilkan fakta menarik tentang kucing", inline=False)
-    embed.add_field(name=">sholat", value="Menampilkan jadwal sholat", inline=False)
+    embed.set_thumbnail(
+        url="https://cdn.discordapp.com/attachments/887546857180516359/921423025218420836/LOGO_CE_tok.png"
+    )
+    for command in sorted(client.commands, key=lambda c: c.name):
+        if command.hidden:
+            continue
+        embed.add_field(
+            name=f">{command.name}",
+            value=command.help or "Tidak ada deskripsi",
+            inline=False,
+        )
     await ctx.send(embed=embed)
 
-#ping
-@client.command()
+
+@client.command(help="Menampilkan ping bot")
 async def ping(ctx):
-    await ctx.send(f'Ping bot {round(client.latency * 1000)}ms')
+    await ctx.send(f"Ping bot {round(client.latency * 1000)}ms")
+
+
+async def load():
+    cogs_dir = BASE_DIR / "cogs"
+    if not cogs_dir.is_dir():
+        log.error("Folder cogs tidak ditemukan: %s", cogs_dir)
+        return
+
+    for path in sorted(cogs_dir.glob("*.py")):
+        if path.name.startswith("_"):
+            continue
+        try:
+            await client.load_extension(f"cogs.{path.stem}")
+            log.info("Loaded cog: %s", path.stem)
+        except Exception:
+            log.exception("Failed to load cog: %s", path.stem)
+
 
 async def main():
-  async with client:
-    await load()
-    await client.start(os.environ['TOKEN'])
+    token = os.environ.get("TOKEN")
+    if not token or not token.strip():
+        log.error(
+            "TOKEN belum diset. Isi file .env atau set environment variable TOKEN."
+        )
+        raise SystemExit(1)
 
-asyncio.run(main())
+    async with client:
+        await load()
+        await client.start(token)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
