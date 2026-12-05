@@ -1,74 +1,125 @@
-import discord
-from discord.ext import commands
+import asyncio
+import logging
 import random
-import json
-import requests
-import pytz
 from datetime import datetime
 
+import aiohttp
+import pytz
+from discord.ext import commands
+
+log = logging.getLogger("tkb-bot.fun")
+
+
 class fun(commands.Cog):
+    def __init__(self, client):
+        self.client = client
+        self.session = aiohttp.ClientSession(
+            timeout=aiohttp.ClientTimeout(total=10)
+        )
 
-  def __init__(self, client):
-    self.client = client
+    async def cog_unload(self):
+        await self.session.close()
 
-#nh
-  @commands.command()
-  async def nh(self, ctx):
-    if ctx.channel.is_nsfw():
-      angka = ""
-      kondisi = True
-      while(kondisi):
-        for i in range(6):
-          acak=str(random.randrange(0,9))
-          angka+=acak
-        if (int(angka)<600000) and (angka[0] != '0'):
-          kondisi = False
+    async def fetch_json(self, url):
+        async with self.session.get(url) as response:
+            response.raise_for_status()
+            return await response.json()
+
+    # nh
+    @commands.command(help="Menampilkan link nhentai acak (NSFW)")
+    async def nh(self, ctx):
+        if getattr(ctx.channel, "is_nsfw", False):
+            angka = ""
+            kondisi = True
+            while kondisi:
+                for _ in range(6):
+                    angka += str(random.randrange(0, 10))
+                if int(angka) < 600000 and angka[0] != "0":
+                    kondisi = False
+                else:
+                    angka = ""
+            await ctx.send(f"https://nhentai.net/g/{angka}")
         else:
-          angka = ""
-      await ctx.send(f'https://nhentai.net/g/{angka}')
-    else:
-      await ctx.send("BUKAN CHANNEL NSFW!")
+            await ctx.send("BUKAN CHANNEL NSFW!")
 
-#quotes
-  @commands.command(aliases=['qo'])
-  async def quote(self, ctx):
-    response1 = requests.get("https://zenquotes.io/api/random")
-    data1 = json.loads(response1.text)
-    quote = data1[0]['q'] + " -" + data1[0]['a']
-    await ctx.send(quote)
+    # quotes
+    @commands.command(aliases=["qo"], help="Menampilkan quote random")
+    @commands.cooldown(1, 10, commands.BucketType.user)
+    async def quote(self, ctx):
+        try:
+            data = await self.fetch_json("https://zenquotes.io/api/random")
+            quote = f"{data[0]['q']} -{data[0]['a']}"
+        except (
+            aiohttp.ClientError,
+            asyncio.TimeoutError,
+            KeyError,
+            IndexError,
+            ValueError,
+        ):
+            log.exception("Gagal mengambil quote")
+            await ctx.send("Maaf, layanan quote sedang tidak tersedia.")
+            return
+        await ctx.send(quote)
 
-#cat
-  @commands.command()
-  async def cat(self, ctx):
-    response2 = requests.get("https://catfact.ninja/fact")
-    data2 = json.loads(response2.text)
-    fact = data2['fact']
-    await ctx.send(fact)
+    # cat
+    @commands.command(help="Menampilkan fakta menarik tentang kucing")
+    @commands.cooldown(1, 10, commands.BucketType.user)
+    async def cat(self, ctx):
+        try:
+            data = await self.fetch_json("https://catfact.ninja/fact")
+            fact = data["fact"]
+        except (
+            aiohttp.ClientError,
+            asyncio.TimeoutError,
+            KeyError,
+            ValueError,
+        ):
+            log.exception("Gagal mengambil fakta kucing")
+            await ctx.send("Maaf, layanan fakta kucing sedang tidak tersedia.")
+            return
+        await ctx.send(fact)
 
-#jadwal sholat
-  @commands.command()
-  async def sholat(self, ctx):
-    current_time = datetime.now(pytz.timezone("Asia/Jakarta"))
-    tahun = str(current_time.year)
-    bulan = str(current_time.month)
-    hari = str(current_time.day)
-    url3 = f"https://api.myquran.com/v1/sholat/jadwal/1638/{tahun}/{bulan}/{hari}"
-    response3 = requests.get(url3)
-    data3 = json.loads(response3.text)
-    subuh = data3["data"]["jadwal"]["subuh"]
-    dzuhur = data3["data"]["jadwal"]["dzuhur"]
-    ashar = data3["data"]["jadwal"]["ashar"]
-    maghrib = data3["data"]["jadwal"]["maghrib"]
-    isya = data3["data"]["jadwal"]["isya"]
-    jadwal_sholat = "Berikut Jadwal Sholat Kota Surabaya\n"
-    jadwal_sholat += f"Tanggal: {hari}/{bulan}/{tahun}\n"
-    jadwal_sholat += f"Subuh: {subuh} WIB\n"
-    jadwal_sholat += f"Dzuhur: {dzuhur} WIB\n"
-    jadwal_sholat += f"Ashar: {ashar} WIB\n"
-    jadwal_sholat += f"Maghrib: {maghrib} WIB\n"
-    jadwal_sholat += f"Isya: {isya} WIB\n"
-    await ctx.send(jadwal_sholat)
+    # jadwal sholat
+    @commands.command(help="Menampilkan jadwal sholat Kota Surabaya")
+    @commands.cooldown(1, 10, commands.BucketType.user)
+    async def sholat(self, ctx):
+        current_time = datetime.now(pytz.timezone("Asia/Jakarta"))
+        tahun = str(current_time.year)
+        bulan = str(current_time.month)
+        hari = str(current_time.day)
+        url = (
+            f"https://api.myquran.com/v1/sholat/jadwal/1638/"
+            f"{tahun}/{bulan}/{hari}"
+        )
+
+        try:
+            data = await self.fetch_json(url)
+            jadwal = data["data"]["jadwal"]
+            subuh = jadwal["subuh"]
+            dzuhur = jadwal["dzuhur"]
+            ashar = jadwal["ashar"]
+            maghrib = jadwal["maghrib"]
+            isya = jadwal["isya"]
+        except (
+            aiohttp.ClientError,
+            asyncio.TimeoutError,
+            KeyError,
+            TypeError,
+            ValueError,
+        ):
+            log.exception("Gagal mengambil jadwal sholat")
+            await ctx.send("Maaf, jadwal sholat sedang tidak tersedia.")
+            return
+
+        jadwal_sholat = "Berikut Jadwal Sholat Kota Surabaya\n"
+        jadwal_sholat += f"Tanggal: {hari}/{bulan}/{tahun}\n"
+        jadwal_sholat += f"Subuh: {subuh} WIB\n"
+        jadwal_sholat += f"Dzuhur: {dzuhur} WIB\n"
+        jadwal_sholat += f"Ashar: {ashar} WIB\n"
+        jadwal_sholat += f"Maghrib: {maghrib} WIB\n"
+        jadwal_sholat += f"Isya: {isya} WIB\n"
+        await ctx.send(jadwal_sholat)
+
 
 async def setup(client):
-  await client.add_cog(fun(client))
-  
+    await client.add_cog(fun(client))
