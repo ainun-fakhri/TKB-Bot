@@ -1,0 +1,68 @@
+# TKB Bot
+
+Bot Discord untuk kelas TKB. Dibuat dengan [discord.py](https://github.com/Rapptz/discord.py) dan dikelola dengan [Poetry](https://python-poetry.org/).
+
+## Command
+
+Prefix default: `>`
+
+| Command | Deskripsi |
+|---|---|
+| `>help` | Menampilkan daftar command |
+| `>ping` | Menampilkan latency bot |
+| `>quote` | Quote acak |
+| `>cat` | Fakta menarik tentang kucing |
+| `>sholat` | Jadwal sholat Kota Surabaya |
+| `>nh` | Link nhentai acak (hanya channel NSFW) |
+
+Command akademik di `cogs/productive.py` saat ini dinonaktifkan (dikomentari).
+
+## Prasyarat
+
+- Python **3.11+** (sudah diuji dengan Python 3.14)
+- [Poetry](https://python-poetry.org/docs/#installation)
+
+## Setup
+
+```bash
+git clone <url-repo> TKB-Bot
+cd TKB-Bot
+
+# Gunakan interpreter Python yang tersedia
+poetry env use python3
+
+# Install dependency
+poetry install
+```
+
+## Konfigurasi token
+
+Salin `.env.example` menjadi `.env`, lalu isi token Discord:
+
+```bash
+cp .env.example .env
+# edit .env dan isi TOKEN=...
+```
+
+`main.py` memuat `.env` secara otomatis menggunakan `python-dotenv`. Environment variable `TOKEN` juga tetap bisa di-set langsung (misalnya lewat systemd atau Docker).
+
+## Menjalankan bot
+
+```bash
+poetry run python main.py
+```
+
+## Struktur
+
+```
+main.py            # entry point, load cogs, command help & ping
+cogs/
+  fun.py           # command hiburan
+  productive.py    # command akademik (saat ini nonaktif)
+pyproject.toml     # dependency Poetry
+poetry.lock        # lockfile Poetry
+```
+
+## Catatan migrasi dari Replit
+
+Konfigurasi khusus Replit (`.replit`, `replit.nix`, `.config/`, `keep_alive.py`) sudah dihapus. Bot sekarang dijalankan langsung sebagai proses Python biasa; tidak perlu Flask keep-alive atau port 8080.
