@@ -37,14 +37,17 @@ poetry install
 
 ## Konfigurasi token
 
-Salin `.env.example` menjadi `.env`, lalu isi token Discord:
+1. Salin `.env.example` menjadi `.env`, lalu isi token Discord:
 
-```bash
-cp .env.example .env
-# edit .env dan isi TOKEN=...
-```
+   ```bash
+   cp .env.example .env
+   chmod 600 .env
+   # edit .env dan isi TOKEN=...
+   ```
 
-`main.py` memuat `.env` secara otomatis menggunakan `python-dotenv`. Environment variable `TOKEN` juga tetap bisa di-set langsung (misalnya lewat systemd atau Docker).
+2. Aktifkan **Message Content Intent** untuk bot di [Discord Developer Portal](https://discord.com/developers/applications) (tab Bot → Privileged Gateway Intents). Tanpa intent ini, command prefix `>` tidak akan terbaca.
+
+`main.py` memuat `.env` secara otomatis menggunakan `python-dotenv`. Environment variable `TOKEN` juga tetap bisa di-set langsung (misalnya lewat systemd atau Docker). Jika token pernah bocor, rotasi token di portal lalu perbarui `.env`.
 
 ## Menjalankan bot
 
