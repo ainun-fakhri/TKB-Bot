@@ -4,6 +4,8 @@ import random
 from datetime import date
 from types import SimpleNamespace
 
+import pytest
+
 import config
 import utils
 
@@ -66,3 +68,84 @@ def test_is_nsfw_channel_falls_back_to_nsfw_attribute() -> None:
 def test_is_nsfw_channel_false_for_missing_attribute() -> None:
     assert utils.is_nsfw_channel(object()) is False
     assert utils.is_nsfw_channel(None) is False
+
+
+def test_parse_quote_payload_valid() -> None:
+    payload = [{"q": " Stay hungry ", "a": " Someone ", "h": "ignored"}]
+
+    assert utils.parse_quote_payload(payload) == ("Stay hungry", "Someone")
+
+
+def test_parse_quote_payload_invalid() -> None:
+    invalid_payloads = [
+        None,
+        {},
+        [],
+        ["bukan object"],
+        [None],
+        [{"a": "author"}],
+        [{"q": "quote"}],
+        [{"q": "", "a": "author"}],
+        [{"q": "quote", "a": "   "}],
+        [{"q": 1, "a": "author"}],
+        [{"q": "quote", "a": None}],
+    ]
+
+    for payload in invalid_payloads:
+        with pytest.raises(ValueError):
+            utils.parse_quote_payload(payload)
+
+
+def test_parse_cat_fact_payload_valid() -> None:
+    assert utils.parse_cat_fact_payload({"fact": " Kucing tidur ", "length": 13}) == (
+        "Kucing tidur"
+    )
+
+
+def test_parse_cat_fact_payload_invalid() -> None:
+    invalid_payloads = [None, [], {}, {"fact": ""}, {"fact": "   "}, {"fact": 42}]
+
+    for payload in invalid_payloads:
+        with pytest.raises(ValueError):
+            utils.parse_cat_fact_payload(payload)
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_ttl_cache_hit_expiry_and_stale() -> None:
+    clock = FakeClock()
+    cache = utils.TTLCache(60, clock=clock)
+
+    assert cache.get() is None
+    assert cache.get(allow_stale=True) is None
+
+    cache.set("quote")
+    assert cache.get() == "quote"
+
+    clock.now = 59
+    assert cache.get() == "quote"
+
+    clock.now = 60
+    assert cache.get() is None
+    assert cache.get(allow_stale=True) == "quote"
+
+    cache.set("quote baru")
+    assert cache.get() == "quote baru"
+
+
+def test_ttl_cache_zero_ttl_is_immediately_stale() -> None:
+    cache = utils.TTLCache(0)
+    cache.set("value")
+
+    assert cache.get() is None
+    assert cache.get(allow_stale=True) == "value"
+
+
+def test_config_quote_cache_ttl_is_positive() -> None:
+    assert config.QUOTE_CACHE_TTL_SECONDS > 0

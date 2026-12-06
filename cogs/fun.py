@@ -20,6 +20,8 @@ class Fun(commands.Cog):
         self.session = aiohttp.ClientSession(
             timeout=aiohttp.ClientTimeout(total=config.API_TIMEOUT_SECONDS)
         )
+        self.quote_cache = utils.TTLCache(config.QUOTE_CACHE_TTL_SECONDS)
+        self.quote_lock = asyncio.Lock()
 
     async def cog_unload(self) -> None:
         await self.session.close()
@@ -30,25 +32,37 @@ class Fun(commands.Cog):
             response.raise_for_status()
             return await response.json()
 
+    async def _get_quote(self) -> str:
+        """Ambil quote dari cache, API, atau cache stale saat API gagal."""
+        cached = self.quote_cache.get()
+        if cached is not None:
+            return cached
+
+        async with self.quote_lock:
+            cached = self.quote_cache.get()
+            if cached is not None:
+                return cached
+
+            try:
+                payload = await self.fetch_json(config.QUOTE_API_URL)
+                quote_text, author = utils.parse_quote_payload(payload)
+            except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+                log.exception("Gagal mengambil quote")
+                stale = self.quote_cache.get(allow_stale=True)
+                if stale is not None:
+                    return stale
+                return "Maaf, layanan quote sedang tidak tersedia."
+
+            result = f"{quote_text} -{author}"
+            self.quote_cache.set(result)
+            return result
+
     @commands.command(aliases=["qo"], help="Menampilkan quote random")
     @commands.cooldown(
         config.API_COOLDOWN_RATE, config.API_COOLDOWN_PER, commands.BucketType.user
     )
     async def quote(self, ctx: commands.Context) -> None:
-        try:
-            data = await self.fetch_json(config.QUOTE_API_URL)
-            quote = f"{data[0]['q']} -{data[0]['a']}"
-        except (
-            aiohttp.ClientError,
-            asyncio.TimeoutError,
-            KeyError,
-            IndexError,
-            ValueError,
-        ):
-            log.exception("Gagal mengambil quote")
-            await ctx.send("Maaf, layanan quote sedang tidak tersedia.")
-            return
-        await ctx.send(quote)
+        await ctx.send(await self._get_quote())
 
     @commands.command(help="Menampilkan fakta menarik tentang kucing")
     @commands.cooldown(
@@ -57,11 +71,10 @@ class Fun(commands.Cog):
     async def cat(self, ctx: commands.Context) -> None:
         try:
             data = await self.fetch_json(config.CAT_FACT_API_URL)
-            fact = data["fact"]
+            fact = utils.parse_cat_fact_payload(data)
         except (
             aiohttp.ClientError,
             asyncio.TimeoutError,
-            KeyError,
             ValueError,
         ):
             log.exception("Gagal mengambil fakta kucing")

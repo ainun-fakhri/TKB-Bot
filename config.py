@@ -27,3 +27,6 @@ SHOLAT_API_URL = (
 # Cooldown command yang memanggil API eksternal
 API_COOLDOWN_RATE = 1
 API_COOLDOWN_PER = 10
+
+# Cache response API (detik)
+QUOTE_CACHE_TTL_SECONDS = 60

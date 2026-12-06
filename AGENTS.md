@@ -205,9 +205,11 @@ Aturan:
 - `cogs/productive.py`: hanya command `nrp` yang aktif; command lain masih dikomentari.
   File ini memuat kontak dosen dan NRP mahasiswa sehingga perlu evaluasi sebelum
   command lain diaktifkan.
-- Response API eksternal belum divalidasi strukturnya secara eksplisit (ditunda).
+- Response API `quote` dan `cat` sudah divalidasi strukturnya; `sholat` belum
+  (migrasi API myquran v1 ditunda).
 - `sholat` masih hardcode Kota Surabaya (ID 1638) dan memakai API myquran v1.
-- `quote` bergantung pada ZenQuotes yang memiliki rate limit.
+- `quote` bergantung pada ZenQuotes yang memiliki rate limit; sudah dimitigasi cache
+  60 detik dan fallback ke quote lama saat API gagal.
 - Warning `PyNaCl is not installed` dan `davey is not installed` normal karena fitur
   voice tidak dipakai.
 - `poetry check` masih menghasilkan warning deprecation format `[tool.poetry]`.
@@ -246,9 +248,10 @@ Aturan:
 | Test fungsi murni | Test generator ID `nh` dan formatter jadwal sholat. |
 
 Status per 2026-12-06: `pytz` → `zoneinfo`, `config.py`, rename class `Fun`/`Productive`,
-type hint + docstring, penyederhanaan `nh`, test pytest, pemisahan cog `nsfw`, dan
-aktivasi command `nrp` sudah selesai. Tersisa: keputusan command lain di
-`cogs/productive.py` dan validasi response API (ditunda).
+type hint + docstring, penyederhanaan `nh`, test pytest, pemisahan cog `nsfw`,
+aktivasi command `nrp`, validasi response API `quote`/`cat`, dan cache quote sudah
+selesai. Tersisa: keputusan command lain di `cogs/productive.py` serta validasi dan
+migrasi API `sholat` (ditunda).
 
 ### P2 — Tooling, testing, dan deployment
 
