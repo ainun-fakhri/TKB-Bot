@@ -2,6 +2,7 @@
 
 import random
 from datetime import date
+from types import SimpleNamespace
 
 import config
 import utils
@@ -45,3 +46,13 @@ def test_format_sholat_schedule_contains_all_fields() -> None:
 def test_config_timezone_is_jakarta() -> None:
     assert config.TIMEZONE.key == "Asia/Jakarta"
     assert config.PREFIX == ">"
+
+
+def test_is_nsfw_channel_true_for_nsfw_channel() -> None:
+    assert utils.is_nsfw_channel(SimpleNamespace(is_nsfw=True)) is True
+
+
+def test_is_nsfw_channel_false_for_sfw_and_missing_attribute() -> None:
+    assert utils.is_nsfw_channel(SimpleNamespace(is_nsfw=False)) is False
+    assert utils.is_nsfw_channel(object()) is False
+    assert utils.is_nsfw_channel(None) is False

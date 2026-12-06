@@ -63,6 +63,7 @@ config.py          # konfigurasi terpusat (prefix, timezone, endpoint, cooldown)
 utils.py           # helper murni tanpa I/O
 cogs/
   fun.py           # command hiburan
+  nsfw.py          # command NSFW (cek channel NSFW)
   productive.py    # command akademik (saat ini nonaktif)
 tests/
   test_utils.py    # test pytest untuk helper murni

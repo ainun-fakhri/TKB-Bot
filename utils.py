@@ -13,6 +13,11 @@ def random_gallery_id(rng: random.Random | None = None) -> str:
     return str(generator.randint(MIN_GALLERY_ID, MAX_GALLERY_ID))
 
 
+def is_nsfw_channel(channel: object) -> bool:
+    """True bila channel adalah channel NSFW; aman untuk DM atau channel None."""
+    return bool(getattr(channel, "is_nsfw", False))
+
+
 def format_sholat_schedule(
     *,
     city: str,

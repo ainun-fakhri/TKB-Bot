@@ -36,6 +36,7 @@ config.py               # konfigurasi terpusat (prefix, timezone, endpoint, cool
 utils.py                # helper murni tanpa I/O (ID galeri, formatter jadwal sholat)
 cogs/
   fun.py                # command hiburan dan API eksternal
+  nsfw.py               # command NSFW, hanya untuk channel bertanda NSFW
   productive.py         # command akademik (saat ini seluruh command dikomentari)
 tests/
   test_utils.py         # test pytest untuk helper murni dan konfigurasi
@@ -101,6 +102,7 @@ import main
 async def check():
     await main.load()
     print("commands:", sorted(c.name for c in main.client.commands))
+    print("cogs:", sorted(main.client.cogs))
     cog = main.client.get_cog("Fun")
     await cog.cog_unload()
     await main.client.close()

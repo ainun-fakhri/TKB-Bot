@@ -30,13 +30,6 @@ class Fun(commands.Cog):
             response.raise_for_status()
             return await response.json()
 
-    @commands.command(help="Menampilkan link nhentai acak (NSFW)")
-    async def nh(self, ctx: commands.Context) -> None:
-        if not getattr(ctx.channel, "is_nsfw", False):
-            await ctx.send("BUKAN CHANNEL NSFW!")
-            return
-        await ctx.send(f"https://nhentai.net/g/{utils.random_gallery_id()}")
-
     @commands.command(aliases=["qo"], help="Menampilkan quote random")
     @commands.cooldown(
         config.API_COOLDOWN_RATE, config.API_COOLDOWN_PER, commands.BucketType.user
