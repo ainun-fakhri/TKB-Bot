@@ -16,6 +16,30 @@ T = TypeVar("T")
 CITY_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 TIME_PATTERN = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
+INDONESIAN_DAYS = (
+    "Senin",
+    "Selasa",
+    "Rabu",
+    "Kamis",
+    "Jumat",
+    "Sabtu",
+    "Minggu",
+)
+INDONESIAN_MONTHS = (
+    "Januari",
+    "Februari",
+    "Maret",
+    "April",
+    "Mei",
+    "Juni",
+    "Juli",
+    "Agustus",
+    "September",
+    "Oktober",
+    "November",
+    "Desember",
+)
+
 
 @dataclass(frozen=True)
 class SholatCity:
@@ -286,6 +310,14 @@ class KeyedTTLCache:
             del self._values[oldest]
 
 
+def format_sholat_date(value: date) -> str:
+    """Format tanggal jadwal sholat dalam bahasa Indonesia."""
+    return (
+        f"{INDONESIAN_DAYS[value.weekday()]}, "
+        f"{value.day} {INDONESIAN_MONTHS[value.month - 1]} {value.year}"
+    )
+
+
 def format_sholat_schedule(
     *,
     city: str,
@@ -299,7 +331,7 @@ def format_sholat_schedule(
     """Susun teks jadwal sholat yang siap dikirim ke Discord."""
     lines = [
         f"Berikut Jadwal Sholat {city}",
-        f"Tanggal: {date.day}/{date.month}/{date.year}",
+        f"Tanggal: {format_sholat_date(date)}",
         f"Subuh: {subuh} WIB",
         f"Dzuhur: {dzuhur} WIB",
         f"Ashar: {ashar} WIB",

@@ -39,7 +39,7 @@ def test_format_sholat_schedule_contains_all_fields() -> None:
     )
 
     assert text.startswith("Berikut Jadwal Sholat Kota Surabaya")
-    assert "Tanggal: 6/12/2026" in text
+    assert "Tanggal: Minggu, 6 Desember 2026" in text
     assert "Subuh: 04:00 WIB" in text
     assert "Dzuhur: 11:30 WIB" in text
     assert "Ashar: 14:55 WIB" in text
@@ -158,6 +158,13 @@ def test_format_location_name() -> None:
     assert utils.format_location_name("KOTA BANDA ACEH") == "Kota Banda Aceh"
     assert utils.format_location_name("DKI JAKARTA") == "DKI Jakarta"
     assert utils.format_location_name("DI YOGYAKARTA") == "DI Yogyakarta"
+
+
+def test_format_sholat_date() -> None:
+    assert (
+        utils.format_sholat_date(date(2026, 12, 6))
+        == "Minggu, 6 Desember 2026"
+    )
 
 
 def _locations_payload() -> dict:

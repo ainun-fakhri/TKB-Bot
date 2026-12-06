@@ -86,7 +86,11 @@ class Sholat(commands.Cog):
             response.raise_for_status()
             return await response.json()
 
-    async def get_schedule(self, city: utils.SholatCity, day: date) -> str:
+    async def get_schedule(
+        self,
+        city: utils.SholatCity,
+        day: date,
+    ) -> utils.SholatSchedule:
         """Ambil jadwal satu kota; pakai cache dan fallback stale hari yang sama."""
         key = (city.id, day.isoformat())
         cached = self.cache.get(key)
@@ -133,17 +137,36 @@ class Sholat(commands.Cog):
                     return stale
                 raise SholatUnavailable(city.name) from exc
 
-            text = utils.format_sholat_schedule(
-                city=utils.format_location_name(schedule.city),
-                date=day,
-                subuh=schedule.subuh,
-                dzuhur=schedule.dzuhur,
-                ashar=schedule.ashar,
-                maghrib=schedule.maghrib,
-                isya=schedule.isya,
+            self.cache.set(key, schedule)
+            return schedule
+
+    @staticmethod
+    def build_schedule_embed(
+        schedule: utils.SholatSchedule,
+        day: date,
+    ) -> discord.Embed:
+        """Susun embed jadwal sholat yang ringkas dan mudah dibaca."""
+        city = utils.format_location_name(schedule.city)
+        embed = discord.Embed(
+            title=f"🕌 Jadwal Sholat {city}",
+            description=utils.format_sholat_date(day),
+            colour=discord.Color.from_rgb(0, 230, 64),
+        )
+        prayers = (
+            ("🌄", "Subuh", schedule.subuh),
+            ("☀️", "Dzuhur", schedule.dzuhur),
+            ("🌤️", "Ashar", schedule.ashar),
+            ("🌇", "Maghrib", schedule.maghrib),
+            ("🌙", "Isya", schedule.isya),
+        )
+        for emoji, name, time in prayers:
+            embed.add_field(
+                name=f"{emoji} {name}",
+                value=f"**{time}** WIB",
+                inline=True,
             )
-            self.cache.set(key, text)
-            return text
+        embed.set_footer(text="Sumber: myQuran · Kemenag RI")
+        return embed
 
     @commands.command(
         help="Menampilkan jadwal sholat berdasarkan provinsi dan kota",
@@ -204,7 +227,11 @@ class SholatView(discord.ui.View):
         self.cog.forget_view(self)
         self.cog.register_view(new_view)
         new_view.attach_message(interaction.message or self.message)
-        await interaction.response.edit_message(content=content, view=new_view)
+        await interaction.response.edit_message(
+            content=content,
+            embed=None,
+            view=new_view,
+        )
 
 
 class SholatProvinceView(SholatView):
@@ -398,20 +425,21 @@ class SholatCityView(SholatView):
         if not interaction.response.is_done():
             await interaction.response.defer()
 
+        day = self.cog.today()
         try:
-            text = await self.cog.get_schedule(city, self.cog.today())
+            schedule = await self.cog.get_schedule(city, day)
         except SholatRateLimited as exc:
             retry = (
                 f" dalam {exc.retry_after} detik"
                 if exc.retry_after
                 else ""
             )
-            text = (
+            error = (
                 "API jadwal sholat sedang membatasi permintaan"
                 f"{retry}. Coba lagi nanti."
             )
         except SholatUnavailable:
-            text = (
+            error = (
                 "Maaf, jadwal sholat untuk "
                 f"{utils.format_location_name(city.name)} "
                 "sedang tidak tersedia."
@@ -421,9 +449,25 @@ class SholatCityView(SholatView):
                 "Kesalahan tak terduga saat mengambil jadwal sholat %s",
                 city.name,
             )
-            text = "Maaf, terjadi kesalahan saat mengambil jadwal sholat."
+            error = "Maaf, terjadi kesalahan saat mengambil jadwal sholat."
+        else:
+            embed = self.cog.build_schedule_embed(schedule, day)
+            self.select.placeholder = (
+                "Pilih kota lain di "
+                f"{utils.format_location_name(self.province.name)}"
+            )
+            await interaction.edit_original_response(
+                content=None,
+                embed=embed,
+                view=self,
+            )
+            return
 
-        await interaction.edit_original_response(content=text, view=self)
+        await interaction.edit_original_response(
+            content=error,
+            embed=None,
+            view=self,
+        )
 
     async def _refresh(self, interaction: discord.Interaction) -> None:
         self.select.options = self._build_options()
