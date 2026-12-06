@@ -269,8 +269,13 @@ type hint + docstring, penyederhanaan `nh`, test pytest, pemisahan cog `nsfw`,
 aktivasi command `nrp`, validasi response API `quote`/`cat`, cache quote, help per kategori,
 serta migrasi `sholat` ke myQuran v3 dan dropdown provinsi/kota sudah selesai. 
 
-Prioritas berikutnya: fitur musik (Tahap 1 pada branch `feature/music`), lalu keputusan
-command lain di `cogs/productive.py`.
+Prioritas berikutnya: fitur musik Tahap 2+ (fallback Spotify/SoundCloud, hardening, test),
+lalu keputusan command lain di `cogs/productive.py`.
+
+**Update 2026-12-07**: Tahap 1 musik selesai pada branch `feature/music` (commit `0f4a452`).
+Command `>play`, `pause`, `resume`, `skip`, `stop`, `queue`, `np`, `volume`, `leave` aktif.
+YouTube ekstraksi via `yt-dlp`, antrean max 50 track, durasi max 10 menit, idle disconnect 5 menit.
+Fallback Spotify/SoundCloud masih dalam Tahap 2+.
 
 #### Rincian fitur musik
 
@@ -293,10 +298,10 @@ Urutan sumber:
 | Akses | semua member yang di voice channel yang sama |
 | Test | klasifikasi input, urutan fallback, parsing oEmbed, antrean, durasi, volume |
 | Docs | README (ffmpeg, credential Spotify), AGENTS (entri musik), runbook update `yt-dlp` |
-| Tahap 1 | fondasi voice + YouTube + antrean |
-| Tahap 2 | kontrol (pause/skip/volume) + idle disconnect |
-| Tahap 3 | fallback Spotify → SoundCloud |
-| Tahap 4 | hardening, test, dokumentasi |
+| Tahap 1 | ✅ fondasi voice + YouTube + antrean (commit 0f4a452) |
+| Tahap 2 | fallback Spotify → SoundCloud, hardening, test |
+| Tahap 3 | dokumentasi lengkap, integrasi oEmbed Spotify |
+| Tahap 4 | deploy, runbook, CI/CD untuk musik |
 
 ### P2 — Tooling, testing, dan deployment
 
