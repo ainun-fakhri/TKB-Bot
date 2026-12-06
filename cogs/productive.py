@@ -1,8 +1,16 @@
-import discord
+"""Command akademik TKB.
+
+Seluruh command di file ini sengaja dinonaktifkan (dikomentari) sampai ada
+keputusan eksplisit untuk mengaktifkan kembali atau menghapusnya.
+"""
+
 from discord.ext import commands
 
-class productive(commands.Cog):
-    def __init__(self, client):
+
+class Productive(commands.Cog):
+    """Wadah command akademik yang saat ini belum aktif."""
+
+    def __init__(self, client: commands.Bot) -> None:
         self.client = client
 
 #telepon
@@ -145,5 +153,5 @@ class productive(commands.Cog):
     #     await ctx.send(tugas)
 
 
-async def setup(client):
-    await client.add_cog(productive(client))
+async def setup(client: commands.Bot) -> None:
+    await client.add_cog(Productive(client))

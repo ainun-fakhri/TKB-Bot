@@ -23,17 +23,22 @@ Dependency utama ada di `pyproject.toml`:
 - `discord.py` (`^2.3.2`, lockfile saat ini 2.7.1)
 - `aiohttp` (`^3.14`)
 - `python-dotenv` (`^1.0`)
-- `pytz` (`2023.3.post1`) — masih dipakai, rencananya diganti `zoneinfo`
+- `pytest` (`^9.2`, grup dev) — untuk test fungsi murni
 
-Dependency development, lint, dan test belum ditambahkan.
+Zona waktu memakai `zoneinfo` dari stdlib; dependency `pytz` sudah dihapus.
+Lint (`ruff`), pre-commit, dan CI belum ditambahkan.
 
 ## 3. Struktur Proyek
 
 ```text
 main.py                 # entry point, intents, loader cog, help, ping, error handler
+config.py               # konfigurasi terpusat (prefix, timezone, endpoint, cooldown)
+utils.py                # helper murni tanpa I/O (ID galeri, formatter jadwal sholat)
 cogs/
   fun.py                # command hiburan dan API eksternal
   productive.py         # command akademik (saat ini seluruh command dikomentari)
+tests/
+  test_utils.py         # test pytest untuk helper murni dan konfigurasi
 .env.example            # template environment
 .gitignore              # .env dan file lokal tidak boleh masuk Git
 README.md               # dokumentasi untuk manusia
@@ -77,7 +82,13 @@ poetry run python main.py
 Cek sintaks:
 
 ```bash
-poetry run python -m compileall -q main.py cogs
+poetry run python -m compileall -q main.py config.py utils.py cogs tests
+```
+
+Jalankan test:
+
+```bash
+poetry run pytest
 ```
 
 Cek semua cog bisa dimuat tanpa connect ke Discord:
@@ -90,7 +101,7 @@ import main
 async def check():
     await main.load()
     print("commands:", sorted(c.name for c in main.client.commands))
-    cog = main.client.get_cog("fun")
+    cog = main.client.get_cog("Fun")
     await cog.cog_unload()
     await main.client.close()
 
@@ -189,14 +200,15 @@ Aturan:
 
 ## 11. Known Issues dan Batasan
 
-- `cogs/productive.py` masih berisi command yang dikomentari dan belum aktif.
-- `pytz` masih dipakai; rencananya diganti `zoneinfo` dari stdlib.
+- `cogs/productive.py` masih berisi command yang dikomentari dan belum aktif; datanya
+  memuat kontak dosen dan NRP mahasiswa sehingga butuh keputusan sebelum diaktifkan.
+- Response API eksternal belum divalidasi strukturnya secara eksplisit (ditunda).
 - `sholat` masih hardcode Kota Surabaya (ID 1638) dan memakai API myquran v1.
 - `quote` bergantung pada ZenQuotes yang memiliki rate limit.
 - Warning `PyNaCl is not installed` dan `davey is not installed` normal karena fitur
   voice tidak dipakai.
 - `poetry check` masih menghasilkan warning deprecation format `[tool.poetry]`.
-- Belum ada test otomatis, lint, CI, atau remote Git.
+- Belum ada lint, pre-commit, atau CI; remote Git sudah terpasang.
 - Jika login gagal dengan `LoginFailure: Improper token has been passed.` atau
   `401 Unauthorized`, penyebabnya hampir pasti token yang dimasukkan bukan Bot Token
   Discord yang valid.
@@ -229,6 +241,10 @@ Aturan:
 | Rename class | `fun` → `Fun`, `productive` → `Productive` sesuai PEP 8. |
 | Cache/rate limit quote | Kurangi risiko rate limit ZenQuotes. |
 | Test fungsi murni | Test generator ID `nh` dan formatter jadwal sholat. |
+
+Status per 2026-12-06: `pytz` → `zoneinfo`, `config.py`, rename class `Fun`/`Productive`,
+type hint + docstring, penyederhanaan `nh`, dan test pytest sudah selesai.
+Tersisa: keputusan `cogs/productive.py` dan validasi response API (ditunda).
 
 ### P2 — Tooling, testing, dan deployment
 

@@ -7,6 +7,8 @@ import discord
 from discord.ext import commands
 from dotenv import load_dotenv
 
+import config
+
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
@@ -20,14 +22,14 @@ intents = discord.Intents.default()
 intents.message_content = True
 
 client = commands.Bot(
-    command_prefix=">",
+    command_prefix=config.PREFIX,
     intents=intents,
     help_command=None,
 )
 
 
 @client.event
-async def on_ready():
+async def on_ready() -> None:
     log.info(
         "Bot online as %s in %d guild(s)",
         client.user,
@@ -36,7 +38,7 @@ async def on_ready():
 
 
 @client.event
-async def on_command_error(ctx, error):
+async def on_command_error(ctx: commands.Context, error: Exception) -> None:
     if isinstance(error, commands.CommandNotFound):
         return
     if isinstance(error, commands.CommandOnCooldown):
@@ -48,10 +50,10 @@ async def on_command_error(ctx, error):
 
 
 @client.command(help="Menampilkan daftar command")
-async def help(ctx):
+async def help(ctx: commands.Context) -> None:
     embed = discord.Embed(
         title="Berikut list command bot",
-        description="Prefix: `>`",
+        description=f"Prefix: `{config.PREFIX}`",
         colour=discord.Color.from_rgb(0, 230, 64),
     )
     embed.set_thumbnail(
@@ -69,11 +71,11 @@ async def help(ctx):
 
 
 @client.command(help="Menampilkan ping bot")
-async def ping(ctx):
+async def ping(ctx: commands.Context) -> None:
     await ctx.send(f"Ping bot {round(client.latency * 1000)}ms")
 
 
-async def load():
+async def load() -> None:
     cogs_dir = BASE_DIR / "cogs"
     if not cogs_dir.is_dir():
         log.error("Folder cogs tidak ditemukan: %s", cogs_dir)
@@ -89,7 +91,7 @@ async def load():
             log.exception("Failed to load cog: %s", path.stem)
 
 
-async def main():
+async def main() -> None:
     token = os.environ.get("TOKEN")
     if not token or not token.strip():
         log.error(

@@ -59,11 +59,21 @@ poetry run python main.py
 
 ```
 main.py            # entry point, load cogs, command help & ping
+config.py          # konfigurasi terpusat (prefix, timezone, endpoint, cooldown)
+utils.py           # helper murni tanpa I/O
 cogs/
   fun.py           # command hiburan
   productive.py    # command akademik (saat ini nonaktif)
+tests/
+  test_utils.py    # test pytest untuk helper murni
 pyproject.toml     # dependency Poetry
 poetry.lock        # lockfile Poetry
+```
+
+## Menjalankan test
+
+```bash
+poetry run pytest
 ```
 
 ## Catatan migrasi dari Replit
