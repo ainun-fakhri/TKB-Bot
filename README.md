@@ -8,9 +8,10 @@ Prefix default: `>`
 
 | Command | Deskripsi |
 |---|---|
-| `>help` | Menampilkan daftar command |
+| `>help` | Daftar command per kategori; pakai tombol halaman bila lebih dari satu |
+| `>help <command>` | Detail penggunaan, alias, dan kategori satu command |
 | `>ping` | Menampilkan latency bot |
-| `>quote` | Quote acak |
+| `>quote` (`>qo`) | Quote acak |
 | `>cat` | Fakta menarik tentang kucing |
 | `>sholat` | Jadwal sholat; pilih provinsi lalu kabupaten/kota lewat dropdown |
 | `>nh` | Link nhentai acak (hanya channel NSFW) |
@@ -59,11 +60,12 @@ poetry run python main.py
 ## Struktur
 
 ```
-main.py            # entry point, load cogs, command help & ping
+main.py            # entry point, load cogs, command ping
 config.py          # konfigurasi terpusat (prefix, timezone, endpoint, cooldown)
 utils.py           # helper murni tanpa I/O
 cogs/
   fun.py           # command hiburan
+  help.py          # daftar command per kategori + detail command
   nsfw.py          # command NSFW (cek channel NSFW)
   productive.py    # command akademik (hanya nrp yang aktif)
   sholat.py        # jadwal sholat + dropdown provinsi/kota

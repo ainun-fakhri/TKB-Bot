@@ -6,6 +6,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
+from difflib import get_close_matches
 from typing import Any, TypeVar
 
 MIN_GALLERY_ID = 100_000
@@ -339,3 +340,158 @@ def format_sholat_schedule(
         f"Isya: {isya} WIB",
     ]
     return "\n".join(lines)
+
+
+HELP_DESCRIPTION_LIMIT = 1024
+HELP_SUGGESTION_LIMIT = 3
+
+
+@dataclass(frozen=True)
+class HelpEntry:
+    """Satu command yang ditampilkan oleh command `help`."""
+
+    name: str
+    description: str
+    usage: str
+    aliases: tuple[str, ...] = ()
+    category: str = "Umum"
+    is_nsfw: bool = False
+
+    @property
+    def label(self) -> str:
+        """Teks nama command untuk judul field, dengan penanda NSFW."""
+        return f"{self.usage} (NSFW)" if self.is_nsfw else self.usage
+
+
+@dataclass(frozen=True)
+class HelpGroup:
+    """Sekumpulan command dalam satu kategori."""
+
+    category: str
+    entries: tuple[HelpEntry, ...]
+
+
+@dataclass(frozen=True)
+class HelpPage:
+    """Satu halaman help; `part` dan `parts` dipakai bila kategori dipecah."""
+
+    category: str
+    entries: tuple[HelpEntry, ...]
+    part: int = 1
+    parts: int = 1
+
+
+def format_command_usage(prefix: str, name: str, signature: str = "") -> str:
+    """Susun teks penggunaan command, misalnya `>quote` atau `>help [name]`."""
+    return f"{prefix}{name} {signature}".strip()
+
+
+def format_aliases(prefix: str, aliases: Sequence[str]) -> str:
+    """Format daftar alias agar siap ditampilkan pada embed."""
+    return ", ".join(f"`{prefix}{alias}`" for alias in aliases) or "—"
+
+
+def truncate_text(value: str, limit: int = HELP_DESCRIPTION_LIMIT) -> str:
+    """Potong teks agar tidak melewati batas panjang field Discord."""
+    if limit < 1:
+        raise ValueError("limit harus lebih dari 0")
+    if len(value) <= limit:
+        return value
+    return f"{value[: limit - 1].rstrip()}…"
+
+
+def group_help_entries(
+    entries: Sequence[HelpEntry],
+    order: Sequence[str],
+) -> tuple[HelpGroup, ...]:
+    """Kelompokkan entri per kategori sesuai urutan lalu abjad nama command."""
+    grouped: dict[str, list[HelpEntry]] = {}
+    for entry in entries:
+        grouped.setdefault(entry.category, []).append(entry)
+
+    categories = [category for category in dict.fromkeys(order) if category in grouped]
+    categories.extend(
+        sorted(category for category in grouped if category not in categories)
+    )
+
+    return tuple(
+        HelpGroup(
+            category=category,
+            entries=tuple(
+                sorted(grouped[category], key=lambda item: item.name.lower())
+            ),
+        )
+        for category in categories
+    )
+
+
+def build_help_pages(
+    groups: Sequence[HelpGroup],
+    page_size: int = 25,
+) -> tuple[HelpPage, ...]:
+    """Pecah setiap grup menjadi halaman dengan jumlah field yang aman."""
+    if page_size < 1:
+        raise ValueError("page_size harus lebih dari 0")
+
+    pages: list[HelpPage] = []
+    for group in groups:
+        if not group.entries:
+            continue
+        parts = (len(group.entries) + page_size - 1) // page_size
+        for index in range(parts):
+            chunk = group.entries[index * page_size : (index + 1) * page_size]
+            pages.append(
+                HelpPage(
+                    category=group.category,
+                    entries=chunk,
+                    part=index + 1,
+                    parts=parts,
+                )
+            )
+    return tuple(pages)
+
+
+def resolve_help_entry(
+    query: str,
+    entries: Sequence[HelpEntry],
+    *,
+    prefixes: Sequence[str] = (),
+    suggestion_limit: int = HELP_SUGGESTION_LIMIT,
+) -> tuple[HelpEntry | None, tuple[str, ...]]:
+    """Cari command berdasarkan nama atau alias.
+
+    Prefix pada `query` (misalnya `>`) diabaikan. Bila tidak ada yang cocok,
+    kembalikan saran nama command terdekat.
+    """
+    normalized = query.strip().lower()
+    for prefix in prefixes:
+        if prefix and normalized.startswith(prefix.lower()):
+            normalized = normalized[len(prefix) :].strip()
+            break
+
+    if not normalized:
+        return None, ()
+
+    lookup: dict[str, HelpEntry] = {}
+    for entry in entries:
+        lookup.setdefault(entry.name.lower(), entry)
+        for alias in entry.aliases:
+            lookup.setdefault(alias.lower(), entry)
+
+    match = lookup.get(normalized)
+    if match is not None:
+        return match, ()
+
+    close = get_close_matches(
+        normalized,
+        lookup.keys(),
+        n=suggestion_limit,
+        cutoff=0.6,
+    )
+
+    suggestions: list[str] = []
+    for name in close:
+        canonical = lookup[name].name
+        if canonical not in suggestions:
+            suggestions.append(canonical)
+    return None, tuple(suggestions)

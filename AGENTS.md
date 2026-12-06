@@ -31,11 +31,12 @@ Lint (`ruff`), pre-commit, dan CI belum ditambahkan.
 ## 3. Struktur Proyek
 
 ```text
-main.py                 # entry point, intents, loader cog, help, ping, error handler
+main.py                 # entry point, intents, loader cog, ping, error handler
 config.py               # konfigurasi terpusat (prefix, timezone, endpoint, cooldown)
-utils.py                # helper murni tanpa I/O (ID galeri, formatter jadwal sholat)
+utils.py                # helper murni tanpa I/O (ID galeri, formatter, helper help)
 cogs/
   fun.py                # command hiburan dan API eksternal
+  help.py               # daftar command per kategori + detail command
   nsfw.py               # command NSFW, hanya untuk channel bertanda NSFW
   productive.py         # command akademik (hanya nrp yang aktif)
   sholat.py             # jadwal sholat + dropdown provinsi/kota
@@ -45,6 +46,7 @@ scripts/
   generate_sholat_locations.py # alat dev untuk regenerasi data lokasi
 tests/
   test_utils.py         # test pytest untuk helper murni dan konfigurasi
+  test_help.py          # test helper command help dan pemetaan kategori
 .env.example            # template environment
 .gitignore              # .env dan file lokal tidak boleh masuk Git
 README.md               # dokumentasi untuk manusia
@@ -146,8 +148,12 @@ async def setup(client):
     await client.add_cog(NamaCog(client))
 ```
 
-Command `help` dibuat otomatis dari registry `client.commands`. Agar muncul dengan
-deskripsi yang benar, setiap command wajib memiliki `help=` atau docstring.
+Command `help` ada di `cogs/help.py` dan dibangun dari registry `client.commands`.
+Agar muncul dengan deskripsi yang benar, setiap command wajib memiliki `help=` atau
+docstring. Setiap command dikelompokkan berdasarkan nama cog melalui
+`HELP_CATEGORY_NAMES` di `config.py`; command baru otomatis muncul di `>help`.
+Kategori yang lebih dari 25 command dipecah menjadi beberapa halaman, dan
+`>help <command>` menampilkan penggunaan serta alias command tersebut.
 
 ## 8. Konvensi Kode
 
@@ -173,8 +179,10 @@ deskripsi yang benar, setiap command wajib memiliki `help=` atau docstring.
 4. Sediakan fungsi `async def setup(client)`.
 5. Jika memanggil API eksternal, gunakan pola async + timeout + error handling +
    cooldown yang sudah ada di `cogs/fun.py`.
-6. Uji dengan script load cog di bagian verifikasi.
-7. Perbarui `README.md` dan daftar command jika perlu.
+6. Tambahkan nama cog ke `HELP_CATEGORY_NAMES` di `config.py` agar command muncul
+   di kategori `>help` yang sesuai (tanpa itu, nama cog dipakai sebagai kategori).
+7. Uji dengan script load cog di bagian verifikasi.
+8. Perbarui `README.md` dan daftar command jika perlu.
 
 ## 10. Git dan Commit
 
@@ -237,7 +245,7 @@ Aturan:
 - Intent minimal + Message Content Intent.
 - Validasi token dan guard startup.
 - HTTP async dengan `aiohttp`, timeout, error handling, dan cooldown.
-- Help otomatis dari registry command.
+- Help per kategori, paginasi, dan detail command dengan alias.
 - Global `on_command_error`.
 - Logging terstruktur.
 

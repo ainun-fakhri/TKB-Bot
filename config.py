@@ -38,3 +38,15 @@ SHOLAT_CACHE_TTL_SECONDS = 3600
 # Tampilan dropdown jadwal sholat
 SHOLAT_PAGE_SIZE = 25
 SHOLAT_VIEW_TIMEOUT_SECONDS = 300
+
+# Tampilan command help
+HELP_VIEW_TIMEOUT_SECONDS = 180
+HELP_PAGE_SIZE = 25
+HELP_CATEGORY_ORDER = ("Umum", "Hiburan", "Akademik", "Jadwal Sholat", "NSFW")
+HELP_CATEGORY_NAMES = {
+    "Help": "Umum",
+    "Fun": "Hiburan",
+    "Productive": "Akademik",
+    "Sholat": "Jadwal Sholat",
+    "Nsfw": "NSFW",
+}

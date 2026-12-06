@@ -49,27 +49,6 @@ async def on_command_error(ctx: commands.Context, error: Exception) -> None:
     await ctx.send("Terjadi kesalahan saat menjalankan command.")
 
 
-@client.command(help="Menampilkan daftar command")
-async def help(ctx: commands.Context) -> None:
-    embed = discord.Embed(
-        title="Berikut list command bot",
-        description=f"Prefix: `{config.PREFIX}`",
-        colour=discord.Color.from_rgb(0, 230, 64),
-    )
-    embed.set_thumbnail(
-        url="https://cdn.discordapp.com/attachments/887546857180516359/921423025218420836/LOGO_CE_tok.png"
-    )
-    for command in sorted(client.commands, key=lambda c: c.name):
-        if command.hidden:
-            continue
-        embed.add_field(
-            name=f">{command.name}",
-            value=command.help or "Tidak ada deskripsi",
-            inline=False,
-        )
-    await ctx.send(embed=embed)
-
-
 @client.command(help="Menampilkan ping bot")
 async def ping(ctx: commands.Context) -> None:
     await ctx.send(f"Ping bot {round(client.latency * 1000)}ms")
