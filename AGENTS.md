@@ -38,6 +38,11 @@ cogs/
   fun.py                # command hiburan dan API eksternal
   nsfw.py               # command NSFW, hanya untuk channel bertanda NSFW
   productive.py         # command akademik (hanya nrp yang aktif)
+  sholat.py             # jadwal sholat + dropdown provinsi/kota
+data/
+  sholat_locations.json # 38 provinsi dan 517 kab/kota untuk dropdown
+scripts/
+  generate_sholat_locations.py # alat dev untuk regenerasi data lokasi
 tests/
   test_utils.py         # test pytest untuk helper murni dan konfigurasi
 .env.example            # template environment
@@ -205,9 +210,12 @@ Aturan:
 - `cogs/productive.py`: hanya command `nrp` yang aktif; command lain masih dikomentari.
   File ini memuat kontak dosen dan NRP mahasiswa sehingga perlu evaluasi sebelum
   command lain diaktifkan.
-- Response API `quote` dan `cat` sudah divalidasi strukturnya; `sholat` belum
-  (migrasi API myquran v1 ditunda).
-- `sholat` masih hardcode Kota Surabaya (ID 1638) dan memakai API myquran v1.
+- Response API `quote`, `cat`, dan `sholat` sudah divalidasi strukturnya.
+- `sholat` memakai API myquran v3 dan dropdown provinsi → kab/kota. Data lokasi
+  disimpan statis di `data/sholat_locations.json` karena endpoint daftar kota v3
+  tidak menyertakan provinsi.
+- Discord hanya mengizinkan 25 opsi per `Select`, sehingga daftar provinsi dan
+  kota dipaginasi dengan tombol Sebelumnya/Berikutnya.
 - `quote` bergantung pada ZenQuotes yang memiliki rate limit; sudah dimitigasi cache
   60 detik dan fallback ke quote lama saat API gagal.
 - Warning `PyNaCl is not installed` dan `davey is not installed` normal karena fitur
@@ -238,7 +246,7 @@ Aturan:
 | Item | Detail |
 |---|---|
 | Ganti `pytz` | Gunakan `zoneinfo.ZoneInfo("Asia/Jakarta")`, lalu hapus dependency `pytz`. |
-| Modul konfigurasi | Pusatkan prefix, timezone, ID kota sholat, URL API, dan cooldown. |
+| Modul konfigurasi | Pusatkan prefix, timezone, path data lokasi sholat, URL API, dan cooldown. |
 | Putuskan `productive.py` | Aktifkan kembali dengan data valid atau hapus dari repo. |
 | Validasi response API | Cek struktur response dan beri fallback jika format berubah. |
 | Sederhanakan `nh` | Gunakan `random.randint(100000, 599999)`. |
@@ -249,9 +257,9 @@ Aturan:
 
 Status per 2026-12-06: `pytz` → `zoneinfo`, `config.py`, rename class `Fun`/`Productive`,
 type hint + docstring, penyederhanaan `nh`, test pytest, pemisahan cog `nsfw`,
-aktivasi command `nrp`, validasi response API `quote`/`cat`, dan cache quote sudah
-selesai. Tersisa: keputusan command lain di `cogs/productive.py` serta validasi dan
-migrasi API `sholat` (ditunda).
+aktivasi command `nrp`, validasi response API `quote`/`cat`, cache quote, serta
+migrasi `sholat` ke myQuran v3 dan dropdown provinsi/kota sudah selesai. Tersisa:
+keputusan command lain di `cogs/productive.py`.
 
 ### P2 — Tooling, testing, dan deployment
 
@@ -272,7 +280,7 @@ migrasi API `sholat` (ditunda).
 | Item | Detail |
 |---|---|
 | Slash/hybrid commands | Migrasi bertahap tanpa menghilangkan prefix `>`. |
-| Kota sholat configurable | Ganti hardcode ID 1638 dengan konfigurasi. |
+| Pemeliharaan data sholat | Jalankan `scripts/generate_sholat_locations.py` bila daftar kab/kota API berubah. |
 | Database | SQLite untuk fitur tugas, reminder, atau data kelas jika dibutuhkan. |
 | Monitoring | Health check proses dan notifikasi jika bot mati. |
 | Admin commands | Command khusus owner untuk reload cog dan melihat status. |

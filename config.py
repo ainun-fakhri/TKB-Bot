@@ -4,15 +4,21 @@ Semua nilai yang bisa berubah (prefix, zona waktu, endpoint, cooldown)
 dikumpulkan di sini agar tidak tersebar di dalam cog.
 """
 
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 # Command
 PREFIX = ">"
 
+BASE_DIR = Path(__file__).resolve().parent
+
 # Zona waktu dan jadwal sholat
 TIMEZONE = ZoneInfo("Asia/Jakarta")
-SHOLAT_CITY_ID = 1638
-SHOLAT_CITY_NAME = "Kota Surabaya"
+SHOLAT_API_URL = "https://api.myquran.com/v3/sholat/jadwal/{city_id}/{period}"
+SHOLAT_LOCATIONS_PATH = BASE_DIR / "data" / "sholat_locations.json"
+SHOLAT_FALLBACK_CITY_ID = "4734ba6f3de83d861c3176a6273cac6d"
+SHOLAT_FALLBACK_CITY_NAME = "KOTA SURABAYA"
+SHOLAT_FALLBACK_PROVINCE_NAME = "JAWA TIMUR"
 
 # HTTP
 API_TIMEOUT_SECONDS = 10
@@ -20,9 +26,6 @@ API_TIMEOUT_SECONDS = 10
 # Endpoint eksternal
 QUOTE_API_URL = "https://zenquotes.io/api/random"
 CAT_FACT_API_URL = "https://catfact.ninja/fact"
-SHOLAT_API_URL = (
-    "https://api.myquran.com/v1/sholat/jadwal/{city_id}/{year}/{month}/{day}"
-)
 
 # Cooldown command yang memanggil API eksternal
 API_COOLDOWN_RATE = 1
@@ -30,3 +33,8 @@ API_COOLDOWN_PER = 10
 
 # Cache response API (detik)
 QUOTE_CACHE_TTL_SECONDS = 60
+SHOLAT_CACHE_TTL_SECONDS = 3600
+
+# Tampilan dropdown jadwal sholat
+SHOLAT_PAGE_SIZE = 25
+SHOLAT_VIEW_TIMEOUT_SECONDS = 300

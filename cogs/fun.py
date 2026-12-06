@@ -1,6 +1,5 @@
 import asyncio
 import logging
-from datetime import datetime
 from typing import Any
 
 import aiohttp
@@ -81,45 +80,6 @@ class Fun(commands.Cog):
             await ctx.send("Maaf, layanan fakta kucing sedang tidak tersedia.")
             return
         await ctx.send(fact)
-
-    @commands.command(help="Menampilkan jadwal sholat Kota Surabaya")
-    @commands.cooldown(
-        config.API_COOLDOWN_RATE, config.API_COOLDOWN_PER, commands.BucketType.user
-    )
-    async def sholat(self, ctx: commands.Context) -> None:
-        current_time = datetime.now(config.TIMEZONE)
-        url = config.SHOLAT_API_URL.format(
-            city_id=config.SHOLAT_CITY_ID,
-            year=current_time.year,
-            month=current_time.month,
-            day=current_time.day,
-        )
-
-        try:
-            data = await self.fetch_json(url)
-            jadwal = data["data"]["jadwal"]
-            jadwal_sholat = utils.format_sholat_schedule(
-                city=config.SHOLAT_CITY_NAME,
-                date=current_time.date(),
-                subuh=jadwal["subuh"],
-                dzuhur=jadwal["dzuhur"],
-                ashar=jadwal["ashar"],
-                maghrib=jadwal["maghrib"],
-                isya=jadwal["isya"],
-            )
-        except (
-            aiohttp.ClientError,
-            asyncio.TimeoutError,
-            KeyError,
-            TypeError,
-            ValueError,
-        ):
-            log.exception("Gagal mengambil jadwal sholat")
-            await ctx.send("Maaf, jadwal sholat sedang tidak tersedia.")
-            return
-
-        await ctx.send(jadwal_sholat)
-
 
 async def setup(client: commands.Bot) -> None:
     await client.add_cog(Fun(client))

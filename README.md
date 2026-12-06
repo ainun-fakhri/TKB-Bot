@@ -12,7 +12,7 @@ Prefix default: `>`
 | `>ping` | Menampilkan latency bot |
 | `>quote` | Quote acak |
 | `>cat` | Fakta menarik tentang kucing |
-| `>sholat` | Jadwal sholat Kota Surabaya |
+| `>sholat` | Jadwal sholat; pilih provinsi lalu kabupaten/kota lewat dropdown |
 | `>nh` | Link nhentai acak (hanya channel NSFW) |
 | `>nrp` | Daftar NRP dan nama mahasiswa |
 
@@ -66,11 +66,33 @@ cogs/
   fun.py           # command hiburan
   nsfw.py          # command NSFW (cek channel NSFW)
   productive.py    # command akademik (hanya nrp yang aktif)
+  sholat.py        # jadwal sholat + dropdown provinsi/kota
+data/
+  sholat_locations.json # 38 provinsi dan 517 kab/kota
+scripts/
+  generate_sholat_locations.py # regenerasi data lokasi
 tests/
   test_utils.py    # test pytest untuk helper murni
 pyproject.toml     # dependency Poetry
 poetry.lock        # lockfile Poetry
 ```
+
+## Data lokasi sholat
+
+`>sholat` memakai API [myQuran v3](https://api.myquran.com/v3/doc) untuk jadwal
+dan data statis `data/sholat_locations.json` untuk daftar provinsi serta
+kabupaten/kota. Data statis diperlukan karena endpoint daftar kota v3 tidak
+menyertakan provinsi.
+
+Jika daftar kab/kota di API berubah, buat ulang datanya:
+
+```bash
+python3 scripts/generate_sholat_locations.py
+```
+
+Script tersebut mengambil daftar kota dari myQuran v3 dan memetakan provinsinya
+dengan dataset wilayah Indonesia. Setelah regenerasi, jalankan test untuk
+memastikan jumlah provinsi/kota dan ID tetap valid.
 
 ## Menjalankan test
 

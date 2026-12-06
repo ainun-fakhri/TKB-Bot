@@ -1,5 +1,7 @@
 """Test untuk helper murni di `utils.py` dan nilai konfigurasi penting."""
 
+import copy
+import json
 import random
 from datetime import date
 from types import SimpleNamespace
@@ -149,3 +151,237 @@ def test_ttl_cache_zero_ttl_is_immediately_stale() -> None:
 
 def test_config_quote_cache_ttl_is_positive() -> None:
     assert config.QUOTE_CACHE_TTL_SECONDS > 0
+
+
+def test_format_location_name() -> None:
+    assert utils.format_location_name("KAB. ACEH BARAT") == "Kab. Aceh Barat"
+    assert utils.format_location_name("KOTA BANDA ACEH") == "Kota Banda Aceh"
+    assert utils.format_location_name("DKI JAKARTA") == "DKI Jakarta"
+    assert utils.format_location_name("DI YOGYAKARTA") == "DI Yogyakarta"
+
+
+def _locations_payload() -> dict:
+    return {
+        "provinces": [
+            {
+                "name": "JAWA TIMUR",
+                "cities": [
+                    {"id": "a" * 32, "name": "KOTA SURABAYA"},
+                    {"id": "b" * 32, "name": "KAB. MALANG"},
+                ],
+            },
+            {
+                "name": "BALI",
+                "cities": [{"id": "c" * 32, "name": "KOTA DENPASAR"}],
+            },
+        ]
+    }
+
+
+def test_parse_sholat_locations_payload_valid() -> None:
+    provinces = utils.parse_sholat_locations_payload(_locations_payload())
+
+    assert len(provinces) == 2
+    assert provinces[0].name == "JAWA TIMUR"
+    assert provinces[0].cities[0] == utils.SholatCity(
+        id="a" * 32,
+        name="KOTA SURABAYA",
+    )
+
+
+@pytest.mark.parametrize(
+    "mutator",
+    [
+        lambda payload: payload.clear(),
+        lambda payload: payload.update(provinces=[]),
+        lambda payload: payload["provinces"].append({}),
+        lambda payload: payload["provinces"][0].update(name=" "),
+        lambda payload: payload["provinces"][0].update(cities=[]),
+        lambda payload: payload["provinces"][0]["cities"][0].update(id="xyz"),
+        lambda payload: payload["provinces"][0]["cities"][0].update(name=""),
+        lambda payload: payload["provinces"].append(
+            copy.deepcopy(payload["provinces"][0])
+        ),
+        lambda payload: payload["provinces"][0]["cities"][1].update(
+            id=payload["provinces"][0]["cities"][0]["id"]
+        ),
+    ],
+)
+def test_parse_sholat_locations_payload_invalid(mutator) -> None:
+    payload = _locations_payload()
+    mutator(payload)
+
+    with pytest.raises(ValueError):
+        utils.parse_sholat_locations_payload(payload)
+
+
+def test_sholat_locations_file_is_complete() -> None:
+    payload = json.loads(
+        config.SHOLAT_LOCATIONS_PATH.read_text(encoding="utf-8")
+    )
+    provinces = utils.parse_sholat_locations_payload(payload)
+
+    assert len(provinces) == 38
+    assert sum(len(province.cities) for province in provinces) == 517
+
+    city_ids = [
+        city.id for province in provinces for city in province.cities
+    ]
+    assert len(city_ids) == len(set(city_ids)) == 517
+
+    jawa_timur = next(
+        province for province in provinces if province.name == "JAWA TIMUR"
+    )
+    assert any(
+        city.name == "KOTA SURABAYA" and city.id == config.SHOLAT_FALLBACK_CITY_ID
+        for city in jawa_timur.cities
+    )
+
+
+def _schedule_payload() -> dict:
+    return {
+        "status": True,
+        "message": "success",
+        "data": {
+            "id": "a" * 32,
+            "kabko": "KOTA SURABAYA",
+            "prov": "JAWA TIMUR",
+            "jadwal": {
+                "2026-12-06": {
+                    "tanggal": "Minggu, 06/12/2026",
+                    "imsak": "03:31",
+                    "subuh": "03:41",
+                    "terbit": "05:01",
+                    "dhuha": "05:30",
+                    "dzuhur": "11:24",
+                    "ashar": "14:49",
+                    "maghrib": "17:39",
+                    "isya": "18:55",
+                }
+            },
+        },
+    }
+
+
+def test_parse_sholat_payload_valid() -> None:
+    schedule = utils.parse_sholat_payload(
+        _schedule_payload(),
+        expected_date=date(2026, 12, 6),
+    )
+
+    assert schedule == utils.SholatSchedule(
+        city="KOTA SURABAYA",
+        subuh="03:41",
+        dzuhur="11:24",
+        ashar="14:49",
+        maghrib="17:39",
+        isya="18:55",
+    )
+
+
+@pytest.mark.parametrize(
+    "mutator",
+    [
+        lambda payload: payload.update(status=False),
+        lambda payload: payload.update(data=[]),
+        lambda payload: payload["data"].update(kabko=""),
+        lambda payload: payload["data"].update(jadwal=[]),
+        lambda payload: payload["data"]["jadwal"].clear(),
+        lambda payload: payload["data"]["jadwal"]["2026-12-06"].update(
+            subuh="",
+        ),
+        lambda payload: payload["data"]["jadwal"]["2026-12-06"].update(
+            dzuhur="24:00",
+        ),
+        lambda payload: payload["data"]["jadwal"]["2026-12-06"].update(
+            ashar="4:49",
+        ),
+        lambda payload: payload["data"]["jadwal"]["2026-12-06"].update(
+            maghrib=1739,
+        ),
+        lambda payload: payload["data"]["jadwal"].update(
+            {"2026-12-06": "bukan object"}
+        ),
+    ],
+)
+def test_parse_sholat_payload_invalid(mutator) -> None:
+    payload = _schedule_payload()
+    mutator(payload)
+
+    with pytest.raises(ValueError):
+        utils.parse_sholat_payload(payload, expected_date=date(2026, 12, 6))
+
+
+def test_parse_sholat_payload_rejects_other_date() -> None:
+    with pytest.raises(ValueError):
+        utils.parse_sholat_payload(
+            _schedule_payload(),
+            expected_date=date(2026, 12, 7),
+        )
+
+
+def test_paginate_splits_and_clamps_page() -> None:
+    items = tuple(range(60))
+
+    first, total_pages, page = utils.paginate(items, 0, 25)
+    assert first == tuple(range(25))
+    assert total_pages == 3
+    assert page == 0
+
+    middle, total_pages, page = utils.paginate(items, 1, 25)
+    assert middle == tuple(range(25, 50))
+    assert total_pages == 3
+    assert page == 1
+
+    last, total_pages, page = utils.paginate(items, 99, 25)
+    assert last == tuple(range(50, 60))
+    assert total_pages == 3
+    assert page == 2
+
+    empty, total_pages, page = utils.paginate((), 5, 25)
+    assert empty == ()
+    assert total_pages == 1
+    assert page == 0
+
+    with pytest.raises(ValueError):
+        utils.paginate(items, 0, 0)
+
+
+def test_keyed_ttl_cache_hit_expiry_and_stale() -> None:
+    clock = FakeClock()
+    cache = utils.KeyedTTLCache(60, clock=clock)
+
+    assert cache.get("a") is None
+    cache.set("a", "jadwal")
+    assert cache.get("a") == "jadwal"
+
+    clock.now = 59
+    assert cache.get("a") == "jadwal"
+
+    clock.now = 60
+    assert cache.get("a") is None
+    assert cache.get("a", allow_stale=True) == "jadwal"
+
+
+def test_keyed_ttl_cache_evicts_when_full() -> None:
+    clock = FakeClock()
+    cache = utils.KeyedTTLCache(60, clock=clock, max_entries=2)
+
+    cache.set("a", 1)
+    clock.now = 1
+    cache.set("b", 2)
+    clock.now = 2
+    cache.set("c", 3)
+
+    assert cache.get("a") is None
+    assert cache.get("a", allow_stale=True) is None
+    assert cache.get("b") == 2
+    assert cache.get("c") == 3
+
+
+def test_config_sholat_uses_v3() -> None:
+    assert "/v3/" in config.SHOLAT_API_URL
+    assert "{city_id}" in config.SHOLAT_API_URL
+    assert "{period}" in config.SHOLAT_API_URL
+    assert config.SHOLAT_PAGE_SIZE == 25
+    assert config.SHOLAT_LOCATIONS_PATH.is_file()
