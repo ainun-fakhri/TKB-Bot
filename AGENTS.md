@@ -249,13 +249,14 @@ Aturan:
 - Global `on_command_error`.
 - Logging terstruktur.
 
-### P1 — Kualitas kode dan perilaku bot
+### P1 — Kualitas kode, fitur musik, dan perilaku bot
 
 | Item | Detail |
 |---|---|
+| Fitur musik | `cogs/music.py` dengan `>play <judul/link YouTube/link Spotify>`, antrean, kontrol (pause/skip/volume). Urutan sumber: YouTube → Spotify (metadata) → SoundCloud. Voice extra + `yt-dlp`. |
+| Putuskan `productive.py` | Aktifkan kembali dengan data valid atau hapus dari repo. |
 | Ganti `pytz` | Gunakan `zoneinfo.ZoneInfo("Asia/Jakarta")`, lalu hapus dependency `pytz`. |
 | Modul konfigurasi | Pusatkan prefix, timezone, path data lokasi sholat, URL API, dan cooldown. |
-| Putuskan `productive.py` | Aktifkan kembali dengan data valid atau hapus dari repo. |
 | Validasi response API | Cek struktur response dan beri fallback jika format berubah. |
 | Sederhanakan `nh` | Gunakan `random.randint(100000, 599999)`. |
 | Type hint dan docstring | Tambahkan pada fungsi dan command yang disentuh. |
@@ -265,9 +266,37 @@ Aturan:
 
 Status per 2026-12-06: `pytz` → `zoneinfo`, `config.py`, rename class `Fun`/`Productive`,
 type hint + docstring, penyederhanaan `nh`, test pytest, pemisahan cog `nsfw`,
-aktivasi command `nrp`, validasi response API `quote`/`cat`, cache quote, serta
-migrasi `sholat` ke myQuran v3 dan dropdown provinsi/kota sudah selesai. Tersisa:
-keputusan command lain di `cogs/productive.py`.
+aktivasi command `nrp`, validasi response API `quote`/`cat`, cache quote, help per kategori,
+serta migrasi `sholat` ke myQuran v3 dan dropdown provinsi/kota sudah selesai. 
+
+Prioritas berikutnya: fitur musik (Tahap 1 pada branch `feature/music`), lalu keputusan
+command lain di `cogs/productive.py`.
+
+#### Rincian fitur musik
+
+Input: `>play <judul lagu | link YouTube | link Spotify>`
+
+Urutan sumber:
+1. YouTube (`ytsearch`) → stream `yt-dlp`
+2. Jika YouTube gagal: Spotify Web API (metadata) → SoundCloud (`scsearch`)
+3. Jika Spotify gagal: SoundCloud langsung (`scsearch`)
+4. Jika semua gagal: error fallback
+
+| Item | Detail |
+|---|---|
+| Command | `>play`, `>pause`, `>resume`, `>skip`, `>stop`, `>queue`, `>np`, `>volume <0-100>`, `>leave` |
+| Env | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` (opsional; Spotify dilewati jika kosong) |
+| Config | `MUSIC_MAX_QUEUE=50`, `MUSIC_MAX_TRACK_SECONDS=600`, `MUSIC_IDLE_DISCONNECT_SECONDS=300`, `MUSIC_EXTRACT_TIMEOUT_SECONDS=30`, `MUSIC_DEFAULT_VOLUME=50` |
+| Dependensi | `discord.py[voice]` (PyNaCl, davey), `yt-dlp` |
+| Prasyarat host | `ffmpeg` |
+| Cog | `cogs/music.py` dengan class `Player` per guild |
+| Akses | semua member yang di voice channel yang sama |
+| Test | klasifikasi input, urutan fallback, parsing oEmbed, antrean, durasi, volume |
+| Docs | README (ffmpeg, credential Spotify), AGENTS (entri musik), runbook update `yt-dlp` |
+| Tahap 1 | fondasi voice + YouTube + antrean |
+| Tahap 2 | kontrol (pause/skip/volume) + idle disconnect |
+| Tahap 3 | fallback Spotify → SoundCloud |
+| Tahap 4 | hardening, test, dokumentasi |
 
 ### P2 — Tooling, testing, dan deployment
 
