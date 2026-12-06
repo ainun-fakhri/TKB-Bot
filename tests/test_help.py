@@ -190,5 +190,6 @@ def test_build_entries_falls_back_to_default_description() -> None:
 
 def test_config_help_page_size_fits_discord_field_limit() -> None:
     assert 1 <= config.HELP_PAGE_SIZE <= 25
-    assert config.HELP_CATEGORY_ORDER[-1] == "NSFW"
+    assert config.HELP_CATEGORY_ORDER[-1] == "Musik"
     assert config.HELP_CATEGORY_NAMES["Fun"] == "Hiburan"
+    assert config.HELP_CATEGORY_NAMES["Music"] == "Musik"

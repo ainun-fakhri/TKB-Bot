@@ -42,11 +42,19 @@ SHOLAT_VIEW_TIMEOUT_SECONDS = 300
 # Tampilan command help
 HELP_VIEW_TIMEOUT_SECONDS = 180
 HELP_PAGE_SIZE = 25
-HELP_CATEGORY_ORDER = ("Umum", "Hiburan", "Akademik", "Jadwal Sholat", "NSFW")
+HELP_CATEGORY_ORDER = ("Umum", "Hiburan", "Akademik", "Jadwal Sholat", "NSFW", "Musik")
 HELP_CATEGORY_NAMES = {
     "Help": "Umum",
     "Fun": "Hiburan",
     "Productive": "Akademik",
     "Sholat": "Jadwal Sholat",
     "Nsfw": "NSFW",
+    "Music": "Musik",
 }
+
+# Konfigurasi musik
+MUSIC_MAX_QUEUE = 50
+MUSIC_MAX_TRACK_SECONDS = 600
+MUSIC_IDLE_DISCONNECT_SECONDS = 300
+MUSIC_EXTRACT_TIMEOUT_SECONDS = 30
+MUSIC_DEFAULT_VOLUME = 50

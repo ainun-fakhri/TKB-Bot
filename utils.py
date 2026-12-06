@@ -400,6 +400,22 @@ def truncate_text(value: str, limit: int = HELP_DESCRIPTION_LIMIT) -> str:
     return f"{value[: limit - 1].rstrip()}…"
 
 
+def format_duration(seconds: int) -> str:
+    """Format durasi dalam detik menjadi teks (mis. '3:45' atau '1:23:45')."""
+    if seconds < 0:
+        raise ValueError("durasi harus positif")
+    h, rem = divmod(seconds, 3600)
+    m, s = divmod(rem, 60)
+    if h > 0:
+        return f"{h}:{m:02d}:{s:02d}"
+    return f"{m}:{s:02d}"
+
+
+def clamp(value: int, min_val: int, max_val: int) -> int:
+    """Batasi nilai agar berada dalam rentang [min_val, max_val]."""
+    return max(min_val, min(value, max_val))
+
+
 def group_help_entries(
     entries: Sequence[HelpEntry],
     order: Sequence[str],
