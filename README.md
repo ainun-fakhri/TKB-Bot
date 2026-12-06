@@ -14,8 +14,9 @@ Prefix default: `>`
 | `>cat` | Fakta menarik tentang kucing |
 | `>sholat` | Jadwal sholat Kota Surabaya |
 | `>nh` | Link nhentai acak (hanya channel NSFW) |
+| `>nrp` | Daftar NRP dan nama mahasiswa |
 
-Command akademik di `cogs/productive.py` saat ini dinonaktifkan (dikomentari).
+Hanya `>nrp` yang aktif di `cogs/productive.py`; command akademik lainnya masih dinonaktifkan (dikomentari).
 
 ## Prasyarat
 
@@ -64,7 +65,7 @@ utils.py           # helper murni tanpa I/O
 cogs/
   fun.py           # command hiburan
   nsfw.py          # command NSFW (cek channel NSFW)
-  productive.py    # command akademik (saat ini nonaktif)
+  productive.py    # command akademik (hanya nrp yang aktif)
 tests/
   test_utils.py    # test pytest untuk helper murni
 pyproject.toml     # dependency Poetry

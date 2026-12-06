@@ -37,7 +37,7 @@ utils.py                # helper murni tanpa I/O (ID galeri, formatter jadwal sh
 cogs/
   fun.py                # command hiburan dan API eksternal
   nsfw.py               # command NSFW, hanya untuk channel bertanda NSFW
-  productive.py         # command akademik (saat ini seluruh command dikomentari)
+  productive.py         # command akademik (hanya nrp yang aktif)
 tests/
   test_utils.py         # test pytest untuk helper murni dan konfigurasi
 .env.example            # template environment
@@ -202,8 +202,9 @@ Aturan:
 
 ## 11. Known Issues dan Batasan
 
-- `cogs/productive.py` masih berisi command yang dikomentari dan belum aktif; datanya
-  memuat kontak dosen dan NRP mahasiswa sehingga butuh keputusan sebelum diaktifkan.
+- `cogs/productive.py`: hanya command `nrp` yang aktif; command lain masih dikomentari.
+  File ini memuat kontak dosen dan NRP mahasiswa sehingga perlu evaluasi sebelum
+  command lain diaktifkan.
 - Response API eksternal belum divalidasi strukturnya secara eksplisit (ditunda).
 - `sholat` masih hardcode Kota Surabaya (ID 1638) dan memakai API myquran v1.
 - `quote` bergantung pada ZenQuotes yang memiliki rate limit.
@@ -245,8 +246,9 @@ Aturan:
 | Test fungsi murni | Test generator ID `nh` dan formatter jadwal sholat. |
 
 Status per 2026-12-06: `pytz` → `zoneinfo`, `config.py`, rename class `Fun`/`Productive`,
-type hint + docstring, penyederhanaan `nh`, dan test pytest sudah selesai.
-Tersisa: keputusan `cogs/productive.py` dan validasi response API (ditunda).
+type hint + docstring, penyederhanaan `nh`, test pytest, pemisahan cog `nsfw`, dan
+aktivasi command `nrp` sudah selesai. Tersisa: keputusan command lain di
+`cogs/productive.py` dan validasi response API (ditunda).
 
 ### P2 — Tooling, testing, dan deployment
 
