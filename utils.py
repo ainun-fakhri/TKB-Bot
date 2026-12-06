@@ -14,8 +14,17 @@ def random_gallery_id(rng: random.Random | None = None) -> str:
 
 
 def is_nsfw_channel(channel: object) -> bool:
-    """True bila channel adalah channel NSFW; aman untuk DM atau channel None."""
-    return bool(getattr(channel, "is_nsfw", False))
+    """True bila channel adalah channel NSFW; aman untuk DM atau channel None.
+
+    discord.py menyediakan `is_nsfw()` sebagai method pada guild channel,
+    sedangkan sebagian objek hanya punya atribut `nsfw`.
+    """
+    is_nsfw = getattr(channel, "is_nsfw", None)
+    if callable(is_nsfw):
+        return bool(is_nsfw())
+    if isinstance(is_nsfw, bool):
+        return is_nsfw
+    return bool(getattr(channel, "nsfw", False))
 
 
 def format_sholat_schedule(
