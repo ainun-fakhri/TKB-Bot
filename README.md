@@ -8,7 +8,7 @@ Prefix default: `>`
 
 | Command | Deskripsi |
 |---|---|
-| `>help` | Daftar command per kategori; pakai tombol halaman bila lebih dari satu |
+| `>help` | Daftar command per kategori dengan dropdown; pilih kategori untuk lihat (5 max per halaman) |
 | `>help <command>` | Detail penggunaan, alias, dan kategori satu command |
 | `>ping` | Menampilkan latency bot |
 | `>quote` (`>qo`) | Quote acak |
@@ -16,16 +16,17 @@ Prefix default: `>`
 | `>sholat` | Jadwal sholat; pilih provinsi lalu kabupaten/kota lewat dropdown |
 | `>nh` | Link nhentai acak (hanya channel NSFW) |
 | `>nrp` | Daftar NRP dan nama mahasiswa |
-| `>play <judul/link>` | Putar lagu dari judul, link YouTube, atau link Spotify |
+| `>play <judul/link>` (`>p`) | Putar lagu dari judul, link YouTube, atau link Spotify |
 | `>join` | Bot bergabung ke voice channel Anda |
 | `>pause` | Jeda lagu |
 | `>resume` | Lanjutkan lagu |
 | `>skip` | Lewati ke lagu berikutnya |
 | `>stop` | Hentikan musik dan hapus antrean |
-| `>queue` | Lihat antrean lagu |
+| `>queue` (`>q`) | Lihat antrean lagu dengan pagination |
 | `>np` | Lihat lagu yang sedang diputar |
-| `>volume <0-100>` | Atur volume (0-100) |
+| `>volume <0-100>` (`>vol`) | Atur volume (0-100) |
 | `>leave` | Bot keluar dari voice channel |
+| `>remove <nomor>` | Hapus lagu dari antrean berdasarkan nomor |
 
 Hanya `>nrp` yang aktif di `cogs/productive.py`; command akademik lainnya masih dinonaktifkan (dikomentari).
 

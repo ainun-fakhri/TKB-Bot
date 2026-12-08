@@ -1,8 +1,8 @@
 # BUGS — Catatan Bug Musik dan Rencana Perbaikan
 
-> **STATUS: Tahap 1-3 musik SELESAI. BUG-001/002/003 diperbaiki per commit 142c4c8.**
-> File ini disiapkan 2026-12-08, bug-001/002/003 diperbaiki hari ini.
-> BUG-004 adalah mitigasi — warning hanya, ekstraksi tetap berfungsi.
+> **STATUS: Tahap 1-5 musik SELESAI. BUG-001/002/003/004 diperbaiki per commit 142c4c8.**
+> **Tahap 5 (Help dropdown & music aliases/pagination/remove) SELESAI per commit 1f7ca95.**
+> File ini disiapkan 2026-12-08, bug-001/002/003 diperbaiki hari ini, Tahap 5 help+musik selesai sore hari.
 
 ## Konteks: Perbaikan sebelumnya (2026-12-08 pagi)
 

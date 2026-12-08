@@ -162,8 +162,9 @@ Command `help` ada di `cogs/help.py` dan dibangun dari registry `client.commands
 Agar muncul dengan deskripsi yang benar, setiap command wajib memiliki `help=` atau
 docstring. Setiap command dikelompokkan berdasarkan nama cog melalui
 `HELP_CATEGORY_NAMES` di `config.py`; command baru otomatis muncul di `>help`.
-Kategori yang lebih dari 25 command dipecah menjadi beberapa halaman, dan
-`>help <command>` menampilkan penggunaan serta alias command tersebut.
+Kategori yang lebih dari 5 command dipecah menjadi beberapa halaman. Command `>help`
+menampilkan dropdown kategori untuk memilih kategori terlebih dahulu (5 command per halaman).
+`>help <command>` menampilkan detail penggunaan, alias, dan kategori command tersebut.
 
 ## 8. Konvensi Kode
 
@@ -309,12 +310,12 @@ playback (`stop` tidak lagi melanjutkan antrean, `skip`/`pause` menangani lagu d
 test `tests/test_music.py` (klasifikasi, parsing metadata, urutan fallback, antrean,
 durasi), dan helper murni musik di `utils.py`.
 
-**Update 2026-12-08 (Tahap 4 — Voice fixes & JS runtime)**: BUG-001/002/003/004
-selesai di commit `142c4c8` branch `feature/music`. Serialisasi join dengan lock,
-recovery otomatis saat disconnect eksternal, state sync dengan `refresh_state()`,
-JS runtime selection (deno + node fallback). 111 test pass (93 baseline + 18 baru).
-Voice connect timeout 60s, recovery grace 35s + retry 3x backoff exponential.
-Tahap 5 (deploy/CI/runbook) atau merge ke main sesuai keputusan pemilik.
+**Update 2026-12-08 (Tahap 5 — Help dropdown & music aliases/pagination)**: Help dropdown
+dengan kategori filter (5 max per halaman) di branch `feature/music` commit `1f7ca95`.
+Music command aliases: >p (play), >q (queue), >np (nowplaying), >vol (volume).
+Queue pagination dengan 4 tombol (⏪◀️▶️⏩), format plain text tanpa bold.
+Command >remove untuk hapus lagu dari antrean berdasarkan nomor (1-indexed).
+Test semua fitur dan validation edge case queue position.
 
 #### Rincian fitur musik
 
@@ -330,7 +331,7 @@ Urutan sumber:
 
 | Item | Detail |
 |---|---|
-| Command | `>play`, `>join`, `>pause`, `>resume`, `>skip`, `>stop`, `>queue`, `>np`, `>volume <0-100>`, `>leave` |
+| Command | `>play` (`>p`), `>join`, `>pause`, `>resume`, `>skip`, `>stop`, `>queue` (`>q`), `>np`, `>volume` (`>vol`), `>leave` |
 | Env | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` (opsional; metadata jatuh ke oEmbed jika kosong) |
 | Config | `MUSIC_MAX_QUEUE=50`, `MUSIC_MAX_TRACK_SECONDS=600`, `MUSIC_IDLE_DISCONNECT_SECONDS=300`, `MUSIC_EXTRACT_TIMEOUT_SECONDS=30`, `MUSIC_DEFAULT_VOLUME=50`, endpoint Spotify |
 | Dependensi | `discord.py[voice]` (PyNaCl, davey), `yt-dlp >= 2026.12.6` |
