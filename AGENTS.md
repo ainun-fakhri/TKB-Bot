@@ -44,6 +44,7 @@ data/
   sholat_locations.json # 38 provinsi dan 517 kab/kota untuk dropdown
 scripts/
   generate_sholat_locations.py # alat dev untuk regenerasi data lokasi
+  check_music.py        # smoke test ekstraksi YouTube/SoundCloud/Spotify
 tests/
   test_utils.py         # test pytest untuk helper murni dan konfigurasi
   test_help.py          # test helper command help dan pemetaan kategori
@@ -91,13 +92,21 @@ poetry run python main.py
 Cek sintaks:
 
 ```bash
-poetry run python -m compileall -q main.py config.py utils.py cogs tests
+poetry run python -m compileall -q main.py config.py utils.py cogs tests scripts
 ```
 
 Jalankan test:
 
 ```bash
 poetry run pytest
+```
+
+Cek ekstraksi musik tanpa token Discord (butuh jaringan dan `ffmpeg` hanya untuk playback):
+
+```bash
+poetry run python scripts/check_music.py
+poetry run python scripts/check_music.py --source youtube "Semua Tentang Kita"
+poetry run python scripts/check_music.py --spotify https://open.spotify.com/track/...
 ```
 
 Cek semua cog bisa dimuat tanpa connect ke Discord:
@@ -227,8 +236,14 @@ Aturan:
   kota dipaginasi dengan tombol Sebelumnya/Berikutnya.
 - `quote` bergantung pada ZenQuotes yang memiliki rate limit; sudah dimitigasi cache
   60 detik dan fallback ke quote lama saat API gagal.
-- Warning `PyNaCl is not installed` dan `davey is not installed` normal karena fitur
-  voice tidak dipakai.
+- Fitur musik bergantung pada `yt-dlp`; YouTube/SoundCloud bisa berubah kapan saja.
+  Jalankan `scripts/check_music.py` sebelum/sesudah update dan ikuti runbook di README.
+- Spotify Web API hanya dipakai bila `SPOTIFY_CLIENT_ID` dan `SPOTIFY_CLIENT_SECRET`
+  diisi. Tanpa credential, metadata memakai oEmbed yang tidak menyertakan nama artis.
+- Bot memakai satu `MusicPlayer` per guild; idle disconnect berjalan 5 menit setelah
+  antrean habis. Pemutaran butuh `ffmpeg` di `PATH`.
+- `discord.py[voice]` sudah menarik PyNaCl dan davey; warning keduanya muncul bila
+  dependency voice belum ter-install dengan benar (jalankan `poetry install`).
 - `poetry check` masih menghasilkan warning deprecation format `[tool.poetry]`.
 - Belum ada lint, pre-commit, atau CI; remote Git sudah terpasang.
 - Jika login gagal dengan `LoginFailure: Improper token has been passed.` atau
@@ -270,8 +285,8 @@ type hint + docstring, penyederhanaan `nh`, test pytest, pemisahan cog `nsfw`,
 aktivasi command `nrp`, validasi response API `quote`/`cat`, cache quote, help per kategori,
 serta migrasi `sholat` ke myQuran v3 dan dropdown provinsi/kota sudah selesai. 
 
-Prioritas berikutnya: fitur musik Tahap 3+ (oEmbed sudah masuk Tahap 2), lalu keputusan
-command lain di `cogs/productive.py`.
+Prioritas berikutnya: Tahap 4 musik (deploy/CI) atau mulai tooling P2 (`ruff`, pre-commit, CI),
+lalu keputusan command lain di `cogs/productive.py`.
 
 **Update 2026-12-07**: Tahap 1 musik selesai pada branch `feature/music` (commit `0f4a452`).
 Command `>play`, `pause`, `resume`, `skip`, `stop`, `queue`, `np`, `volume`, `leave` aktif.
@@ -284,6 +299,11 @@ playback (`stop` tidak lagi melanjutkan antrean, `skip`/`pause` menangani lagu d
 test `tests/test_music.py` (klasifikasi, parsing metadata, urutan fallback, antrean,
 durasi), dan helper murni musik di `utils.py`.
 
+**Update 2026-12-08 (Tahap 3)**: dokumentasi musik lengkap di README (permission voice,
+batasan, fallback, verifikasi, runbook `yt-dlp`, troubleshooting), script
+`scripts/check_music.py` untuk smoke test YouTube/SoundCloud/Spotify tanpa token Discord,
+serta `yt-dlp` diperbarui ke `2026.12.6` dengan constraint `>=2026.12.6`.
+
 #### Rincian fitur musik
 
 Input: `>play <judul lagu | link YouTube | link Spotify>`
@@ -291,7 +311,8 @@ Input: `>play <judul lagu | link YouTube | link Spotify>`
 Urutan sumber:
 1. YouTube (`ytsearch`) → stream `yt-dlp`
 2. Jika YouTube gagal dan input link Spotify: metadata Spotify Web API (atau oEmbed
-   bila credential kosong) → SoundCloud (`scsearch`) dengan judul + artis
+   bila credential kosong) → SoundCloud (`scsearch`) dengan judul (dan artis bila
+   tersedia)
 3. Jika masih gagal: SoundCloud langsung (`scsearch`) dengan query asli
 4. Jika semua gagal: error fallback
 
@@ -300,16 +321,16 @@ Urutan sumber:
 | Command | `>play`, `>pause`, `>resume`, `>skip`, `>stop`, `>queue`, `>np`, `>volume <0-100>`, `>leave` |
 | Env | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` (opsional; metadata jatuh ke oEmbed jika kosong) |
 | Config | `MUSIC_MAX_QUEUE=50`, `MUSIC_MAX_TRACK_SECONDS=600`, `MUSIC_IDLE_DISCONNECT_SECONDS=300`, `MUSIC_EXTRACT_TIMEOUT_SECONDS=30`, `MUSIC_DEFAULT_VOLUME=50`, endpoint Spotify |
-| Dependensi | `discord.py[voice]` (PyNaCl, davey), `yt-dlp` |
+| Dependensi | `discord.py[voice]` (PyNaCl, davey), `yt-dlp >= 2026.12.6` |
 | Prasyarat host | `ffmpeg` |
 | Cog | `cogs/music.py` dengan class `Music` dan `MusicPlayer` per guild |
 | Akses | semua member yang di voice channel yang sama |
 | Test | klasifikasi input, urutan fallback, parsing oEmbed/Web API, antrean, durasi |
-| Docs | README (ffmpeg, credential Spotify), AGENTS (entri musik), runbook update `yt-dlp` |
+| Docs | README (musik, permission voice, runbook update `yt-dlp`, troubleshooting), AGENTS, `scripts/check_music.py` |
 | Tahap 1 | ✅ fondasi voice + YouTube + antrean (commit 0f4a452) |
 | Tahap 2 | ✅ fallback Spotify → SoundCloud, hardening, test |
-| Tahap 3 | dokumentasi lengkap, runbook update `yt-dlp` |
-| Tahap 4 | deploy, runbook, CI/CD untuk musik |
+| Tahap 3 | ✅ dokumentasi lengkap, runbook + smoke test `yt-dlp` |
+| Tahap 4 | deploy, runbook produksi, CI/CD untuk musik |
 
 ### P2 — Tooling, testing, dan deployment
 

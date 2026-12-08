@@ -28,7 +28,7 @@ Prefix default: `>`
 
 Hanya `>nrp` yang aktif di `cogs/productive.py`; command akademik lainnya masih dinonaktifkan (dikomentari).
 
-**Musik (Tahap 2)**: `>play`, `pause`, `resume`, `skip`, `stop`, `queue`, `np`, `volume`, `leave` sudah aktif.
+**Musik (Tahap 3)**: `>play`, `pause`, `resume`, `skip`, `stop`, `queue`, `np`, `volume`, `leave` sudah aktif.
 Putar lagu dari judul, link YouTube, atau link Spotify. Jika YouTube gagal, bot memakai
 metadata Spotify untuk mencari di SoundCloud, lalu fallback langsung ke SoundCloud.
 
@@ -36,8 +36,8 @@ metadata Spotify untuk mencari di SoundCloud, lalu fallback langsung ke SoundClo
 
 - Python **3.11+** (sudah diuji dengan Python 3.14)
 - [Poetry](https://python-poetry.org/docs/#installation)
-- **ffmpeg** (untuk musik): `sudo apt-get install ffmpeg` (Linux/WSL) atau `brew install ffmpeg` (macOS)
-- Spotify API credential (opsional; musik bisa jalan tanpa ini)
+- **ffmpeg** (untuk musik): `sudo apt-get install ffmpeg` (Linux/WSL) atau `brew install ffmpeg` (macOS). Pastikan tersedia di `PATH`.
+- Spotify API credential (opsional; tanpa credential metadata memakai oEmbed).
 
 ## Setup
 
@@ -71,7 +71,7 @@ poetry install
    SPOTIFY_CLIENT_SECRET=your_client_secret
    ```
    
-   Dapatkan dari [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). Tanpa credential, bot tetap memakai oEmbed Spotify untuk mendapatkan judul dan artis; musik tetap bisa jalan lewat YouTube/SoundCloud.
+   Dapatkan dari [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). Tanpa credential, bot tetap memakai oEmbed Spotify untuk mendapatkan judul lagu; musik tetap bisa jalan lewat YouTube/SoundCloud.
 
 `main.py` memuat `.env` secara otomatis menggunakan `python-dotenv`. Environment variable `TOKEN` juga tetap bisa di-set langsung (misalnya lewat systemd atau Docker). Jika token pernah bocor, rotasi token di portal lalu perbarui `.env`.
 
@@ -98,6 +98,7 @@ data/
   sholat_locations.json # 38 provinsi dan 517 kab/kota
 scripts/
   generate_sholat_locations.py # regenerasi data lokasi
+  check_music.py               # smoke test ekstraksi musik
 tests/
   test_utils.py    # test pytest untuk helper murni
   test_help.py     # test helper command help
@@ -125,23 +126,115 @@ memastikan jumlah provinsi/kota dan ID tetap valid.
 
 ## Musik
 
-`>play` memutar lagu dari judul, link YouTube, atau link Spotify. Bot harus berada di server
-yang sama dan Anda harus di voice channel.
+### Penggunaan
 
-**Contoh**:
-```
+`>play` memutar lagu dari judul, link YouTube, atau link Spotify. Pengguna dan bot
+harus berada di voice channel yang sama. Bot memerlukan permission **Connect** dan
+**Speak** di voice channel tersebut. Daftar command lengkap ada di tabel Command
+di atas.
+
+```text
 >play Semua tentang kita
 >play https://www.youtube.com/watch?v=...
 >play https://open.spotify.com/track/...
 ```
 
-Fallback: YouTube → metadata Spotify (Web API/oEmbed) → SoundCloud → SoundCloud
-langsung. Durasi lagu dibatasi max 10 menit; antrean max 50 track.
+### Urutan sumber dan batasan
 
-Credential Spotify opsional; tanpa credential bot memakai oEmbed untuk metadata.
+1. YouTube (`ytsearch`) untuk judul/link YouTube.
+2. Untuk link Spotify: metadata Spotify dipakai sebagai kata kunci, lalu YouTube
+   (`ytsearch`) dicoba lebih dulu.
+3. Jika YouTube gagal: metadata Spotify Web API (atau oEmbed bila credential kosong)
+   → SoundCloud (`scsearch`).
+4. Jika masih gagal: SoundCloud langsung dengan query asli.
+5. Jika semua gagal: pesan error ramah ke user.
 
-Ekstraksi memakai `yt-dlp`. Jika YouTube/SoundCloud mengubah sistemnya dan lagu gagal
-diekstrak, perbarui dependency dengan `poetry update yt-dlp`.
+| Item | Nilai |
+|---|---|
+| Antrean per guild | 50 track |
+| Durasi maksimum | 10 menit (durasi tidak diketahui tetap dicoba) |
+| Volume default | 50 |
+| Idle disconnect | 5 menit setelah antrean habis |
+| Pemutar | satu `MusicPlayer` per guild |
+
+Credential Spotify opsional. Dengan credential, metadata memakai Web API (judul,
+artis, durasi, cover). Tanpa credential, bot memakai oEmbed yang hanya menyertakan
+judul dan cover.
+
+### Verifikasi ekstraksi
+
+Script smoke test tidak memerlukan token Discord:
+
+```bash
+# Cek YouTube + SoundCloud dengan lagu default
+poetry run python scripts/check_music.py
+
+# Cek satu sumber dan judul tertentu
+poetry run python scripts/check_music.py --source youtube "Semua Tentang Kita"
+
+# Cek metadata Spotify (Web API bila credential tersedia, jika tidak oEmbed)
+poetry run python scripts/check_music.py --spotify https://open.spotify.com/track/...
+```
+
+Script mengembalikan exit code 1 bila ada sumber yang gagal. Jalankan sebelum dan
+sesudah update `yt-dlp`.
+
+### Runbook: update yt-dlp
+
+`yt-dlp` perlu diperbarui ketika YouTube/SoundCloud berubah. Gejala versi usang
+biasanya `Requested format is not available` atau `No suitable extractor`.
+
+1. Catat versi saat ini dan pastikan baseline sehat:
+
+   ```bash
+   poetry run yt-dlp --version
+   poetry run python scripts/check_music.py
+   ```
+
+2. Perbarui dependency:
+
+   ```bash
+   poetry update yt-dlp
+   ```
+
+   `pyproject.toml` memakai batas bawah `yt-dlp >= 2026.12.6` agar rilis CalVer
+   berikutnya bisa diambil tanpa mengubah constraint.
+
+3. Verifikasi ulang sebelum restart:
+
+   ```bash
+   poetry run python scripts/check_music.py
+   poetry run pytest
+   ```
+
+4. Commit `pyproject.toml` dan `poetry.lock` dengan pesan
+   `build(deps): update yt-dlp`, lalu restart proses bot (misalnya `Ctrl+C` lalu
+   `poetry run python main.py`, atau service manager yang dipakai).
+
+5. Rollback bila update justru merusak ekstraksi:
+
+   ```bash
+   poetry add "yt-dlp==<versi-lama>"
+   poetry run python scripts/check_music.py
+   ```
+
+   Setelah verifikasi, commit perubahan `pyproject.toml` dan `poetry.lock`.
+
+### Troubleshooting musik
+
+| Gejala | Penyebab umum | Solusi |
+|---|---|---|
+| `Requested format is not available`, `No suitable extractor`, atau lagu tidak ditemukan | `yt-dlp` usang atau situs sumber berubah | Jalankan runbook update `yt-dlp` di atas |
+| `Sign in to confirm you're not a bot` | YouTube memblokir IP datacenter/VPN | Perbarui `yt-dlp` dulu; jika tetap, jalankan dari IP rumahan atau tunggu. Cookie browser belum didukung |
+| Bot join voice tetapi tidak ada suara | `ffmpeg` tidak terpasang atau tidak ada di `PATH` | Jalankan `ffmpeg -version`, install bila perlu, lalu restart bot |
+| `Error: ffmpeg not found` di log | Sama seperti di atas | Install `ffmpeg` dan pastikan service memakai `PATH` yang benar |
+| Bot keluar sendiri setelah lagu selesai | Idle disconnect 5 menit | Normal; tambah lagu sebelum waktu habis |
+| `Antrean penuh (50 track)` | Batas antrean | Tunggu, `>skip`, atau `>stop` |
+| Spotify `401`/`403`/`429` | Credential salah, kedaluwarsa, atau rate limit | Perbaiki credential di `.env`; tanpa credential bot tetap memakai oEmbed |
+| Metadata Spotify tanpa artis | oEmbed hanya menyertakan judul | Isi `SPOTIFY_CLIENT_ID`/`SPOTIFY_CLIENT_SECRET` untuk metadata lengkap |
+
+Log musik memakai logger `tkb-bot.music`, sehingga error ekstraksi dan playback
+bisa difilter dari log utama.
 
 ## Menjalankan test
 
