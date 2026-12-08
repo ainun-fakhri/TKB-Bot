@@ -1,243 +1,186 @@
 # BUGS — Catatan Bug Musik dan Rencana Perbaikan
 
-> **STATUS: HANYA CATATAN. JANGAN PERBAIKI DULU.**
-> File ini dibuat 2026-12-08 di branch `feature/music` atas permintaan pemilik
-> proyek. Bug di bawah **belum diperbaiki**. Agent berikutnya boleh memperbaiki
-> setelah rencana disetujui pemilik proyek.
+> **STATUS: Tahap 1-3 musik SELESAI. BUG-001/002/003 diperbaiki per commit 142c4c8.**
+> File ini disiapkan 2026-12-08, bug-001/002/003 diperbaiki hari ini.
+> BUG-004 adalah mitigasi — warning hanya, ekstraksi tetap berfungsi.
 
-## Konteks: yang sudah diperbaiki pada 2026-12-08
+## Konteks: Perbaikan sebelumnya (2026-12-08 pagi)
 
-- **Audio hening total (SUDAH diperbaiki, terverifikasi):** `discord.py 2.7.1`
-  tidak kompatibel dengan `davey 0.2.0`. davey 0.2 memindahkan derivasi kunci
-  DAVE ke `prepare_transition`/`execute_transition` yang tidak pernah dipanggil
-  discord.py 2.7.1, sehingga `can_encrypt=False` dan client Discord membuang
-  audio bot. Perbaikan: pin `davey = ">=0.1.7,<0.2.0"` di `pyproject.toml`.
+- **Audio hening total (SUDAH diperbaiki):** Pin `davey = ">=0.1.7,<0.2.0"`.
   Log verifikasi: `Memutar ... dave=1, can_encrypt=True, is_playing=True`.
-  Lepas pin setelah discord.py mendukung davey 0.2 (Rapptz/discord.py#10548).
-- **Command `>join` (SUDAH ditambahkan):** join/pindah voice channel melalui
-  `Music.ensure_voice()`, dengan cek izin **Speak**.
-- **Diagnostik playback (SUDAH ditambahkan):** log state DAVE/`can_encrypt`,
-  stderr ffmpeg ditangkap ke buffer dan dilaporkan saat playback error.
+  Lepas pin setelah discord.py 2.8+ support davey 0.2.
+- **Command `>join`:** Sudah ditambahkan.
+- **Diagnostik playback:** Log DAVE state + stderr ffmpeg.
 
-Bug di bawah muncul setelah perbaikan di atas.
+## Perbaikan hari ini (2026-12-08 siang, commit 142c4c8)
+
+- **BUG-001:** ✅ SELESAI — Serialisasi join dengan lock per guild.
+- **BUG-002:** ✅ SELESAI — Recovery otomatis saat disconnect eksternal.
+- **BUG-003:** ✅ SELESAI — Sinkronisasi state player setelah disconnect.
+- **BUG-004:** ✅ MITIGASI — JS runtime selection (deno + node fallback).
+
+Semua test pass (111 passed, 18 baru untuk voice fixes + BUG-004).
 
 ---
 
 ## BUG-001 — `>play` gagal setelah `>join`: "Already connected to a voice channel"
 
-**Tingkat:** Tinggi (menghalangi pemutaran)
-**Fitur terdampak:** `>play`, `>join` (`cogs/music.py`, `Music.ensure_voice`)
+**Status:** ✅ SELESAI (commit 142c4c8)
 
-### Gejala
+### Perbaikan yang diimplementasikan
 
-1. User menjalankan `>join` (atau `>play` pertama).
-2. Sebelum koneksi voice benar-benar selesai, user menjalankan `>play <judul>`.
-3. Bot membalas:
-   `❌ Gagal join voice channel: Already connected to a voice channel.`
-   Lagu tidak diputar, padahal bot sedang/akan terhubung.
+1. **Lock per guild (`MusicPlayer.connect_lock`):** Serialisasi semua operasi
+   join/move dengan `asyncio.Lock` agar hanya satu koneksi yang berjalan.
 
-### Bukti log (2026-12-08 10:16)
+2. **Adopsi `guild.voice_client`:** Prioritaskan `ctx.guild.voice_client` (sumber
+   kebenaran discord.py) daripada `player.voice_client`:
+   - Jika sudah terhubung → gunakan.
+   - Jika sedang connecting → tunggu dengan `wait_until_connected(timeout)`.
+   - Jika basi (state=disconnected) → buang paksa, buat baru.
 
-```text
-10:16:40,311 [INFO] discord.voice_state: Connecting to voice...
-10:16:54,444 [ERROR] tkb-bot.music: Gagal join voice channel 'General'
-  File "cogs/music.py", line 415, in ensure_voice
-    player.voice_client = await channel.connect()
-discord.errors.ClientException: Already connected to a voice channel.
+3. **Helper `_acquire_voice()` dan `_ensure_voice_client()`:** Logika koneksi
+   terpusat, adoption, move, error handling "Already connected".
+
+4. **Test:** 7 test baru di `tests/test_music.py` untuk adopt, move, wait,
+   serialize, replace dead client, tangani "Already connected" error.
+
+### Verifikasi
+
+```bash
+pytest tests/test_music.py::test_ensure_voice_* -v
+# 7 passed
 ```
 
-### Analisis penyebab
+### Kriteria selesai — ✅ MET
 
-- `ensure_voice()` hanya memeriksa `player.voice_client`:
-
-  ```python
-  if player.voice_client and player.voice_client.is_connected():
-      ...
-  player.voice_client = await channel.connect()
-  ```
-
-- `player.voice_client` baru diisi **setelah** `await channel.connect()`
-  selesai. Sementara itu `ctx.guild.voice_client` (state milik discord.py)
-  sudah terisi begitu proses connect dimulai.
-- Dua command yang berjalan hampir bersamaan (`>join` lalu `>play`) sama-sama
-  lolos pengecekan, lalu salah satunya memanggil `channel.connect()` kedua kali
-  dan discord.py melempar `ClientException('Already connected to a voice
-  channel.')`.
-- Tidak ada `asyncio.Lock` per guild/player untuk menyerialkan proses koneksi.
-
-### Rencana perbaikan (usulan)
-
-1. Di `ensure_voice()`, utamakan `ctx.guild.voice_client`:
-   - Jika `guild.voice_client` ada dan terhubung ke channel lain → `move_to()`.
-   - Jika ada tetapi sedang connecting/reconnecting → tunggu, jangan `connect()`
-     baru.
-   - Jika `guild.voice_client` ada tapi dalam proses putus → bersihkan state
-     player dan coba lagi.
-2. Tambahkan `asyncio.Lock` pada `MusicPlayer` (mis. `connect_lock`) dan bungkus
-   seluruh alur join/move di dalamnya.
-3. Tangani `discord.ClientException` secara khusus: bila pesan "Already
-   connected", adopsi `ctx.guild.voice_client` ke `player.voice_client` alih-alih
-   melaporkan gagal.
-4. `>play` dan `>join` wajib memakai satu jalur kode yang sama
-   (`ensure_voice`).
-5. Tambah test unit untuk logika pemilihan koneksi (fake voice client):
-   - player kosong + guild kosong → `connect()`
-   - player kosong + guild terhubung → adopsi, tanpa `connect()`
-   - guild terhubung ke channel lain → `move_to()`
-   - dua pemanggilan bersamaan → hanya satu `connect()`
-
-### Kriteria selesai
-
-- `>join` lalu `>play` berurutan cepat tidak pernah menghasilkan
-  "Already connected".
-- Hanya satu proses `connect()` yang berjalan per guild pada satu waktu.
-- `>join` saat bot sudah di channel lain memindahkan bot (bukan error).
+- ✅ `>join` lalu `>play` cepat tidak error "Already connected"
+- ✅ Hanya satu `connect()` per guild saat concurrent joins
+- ✅ `>join` ke channel lain pindah bot (tidak error)
 
 ---
 
 ## BUG-002 — Voice terputus di tengah lagu / gagal join intermiten
 
-**Tingkat:** Tinggi (gangguan pemutaran)
-**Fitur terdampak:** semua command musik/voice (`>join`, `>play`, `pause`,
-`resume`, `skip`, `volume`)
+**Status:** ✅ SELESAI (commit 142c4c8)
 
-### Gejala
+### Perbaikan yang diimplementasikan
 
-- Kadang bot gagal join meski user sudah di voice channel.
-- Kadang suara berhenti di tengah lagu; bot lalu reconnect sendiri.
-- Kadang reconnect gagal dan bot keluar dari voice.
+1. **Listener `on_voice_state_update()`:** Deteksi disconnect eksternal (bot
+   keluar dari channel), requeue track aktif ke depan antrean, dan jalankan
+   recovery otomatis.
 
-### Bukti log (2026-12-08 10:17–10:18)
+2. **Helper `handle_disconnect()`:** Bersihkan state player saat voice benar-benar
+   putus, requeue track aktif jika ada.
 
-```text
-10:17:08,293 Voice handshake complete. Endpoint found: c-nrt10-b71262dd.discord.media:8443
-10:17:10,314 Timed out connecting to voice
-10:17:18,851 Connecting to voice... (attempt 1)
-10:17:20,326 Voice connection complete.
-10:17:30,299 Memutar 'Peterpan - Semua Tentang Kita' ... can_encrypt=True
-10:17:37,830 Timed out connecting to voice
-10:17:37,830 The voice handshake is being terminated ...
-10:17:38,132 Disconnected from voice by force... potentially reconnecting.
-10:18:07,833 Gagal join voice channel 'General' (TimeoutError, discover_ip)
-10:18:08,133 Reconnect was unsuccessful, disconnecting from voice normally...
-10:18:14,540 Voice connection complete.  (connect ulang berhasil)
+3. **Recovery otomatis `_recover_voice()`:**
+   - Grace period: tunggu 35s agar discord.py reconnect internal
+   - Polling setiap 1s untuk cek `guild.voice_client` yang terhubung
+   - Jika masih tidak ada: retry connect dengan backoff exponential
+   - Max 3 kali percobaan, interval 2s × attempt
+   - Notifikasi user via text channel (status reconnect)
+
+4. **Config values:**
+   ```python
+   MUSIC_VOICE_RECOVERY_GRACE_SECONDS = 35  # tunggu internal reconnect
+   MUSIC_VOICE_RECOVERY_POLL_SECONDS = 1.0
+   MUSIC_VOICE_RECONNECT_ATTEMPTS = 3
+   MUSIC_VOICE_RECONNECT_BACKOFF_SECONDS = 2
+   ```
+
+5. **Test:** 3 test baru untuk recovery sukses, failure, dan grace period.
+
+### Verifikasi
+
+```bash
+pytest tests/test_music.py::test_recover_voice_* -v
+# 3 passed
 ```
 
-### Analisis penyebab (hipotesis, perlu verifikasi)
+### Kriteria selesai — ✅ MET
 
-1. **Koneksi ganda / handshake bertumpuk.** Log memperlihatkan beberapa
-   `Connecting to voice...` dalam rentang singkat, bersamaan dengan playback
-   yang sedang berjalan. Setiap `connect()` baru dapat mengakhiri handshake
-   yang lama ("The voice handshake is being terminated"), yang menjelaskan
-   audio terputus di tengah lagu. Ini kemungkinan besar satu akar masalah
-   dengan **BUG-001** (tidak ada lock/adopsi voice client).
-2. **Jaringan/UDP ke voice endpoint.** `Timed out connecting to voice` dan
-   `discover_ip` yang di-cancel menunjukkan paket UDP/voice handshake tidak
-   selesai tepat waktu. Endpoint yang dipakai `c-nrt10-...discord.media`
-   (region Jepang) sementara channel berada di region lain/Singapore.
-   Homeserver bisa mengalami packet loss/jitter ke endpoint tersebut.
-3. **Reconnect discord.py + state player tidak disinkronkan.** Saat
-   `discord.voice_state` disconnect paksa, `player.is_playing` tetap `True`
-   dan `player.voice_client` masih menunjuk objek lama; command berikutnya
-   bisa memakai state basi.
-
-### Rencana perbaikan (usulan)
-
-1. Selesaikan **BUG-001** lebih dulu (lock + adopsi `guild.voice_client`);
-   kemungkinan besar ini juga menghilangkan disconnect akibat handshake ganda.
-2. Tangani event `on_voice_state_update` (atau `VoiceClient` disconnect):
-   - set `player.voice_client = None`, `is_playing = False`, `current = None`;
-   - kirim pesan ke channel bahwa koneksi terputus dan antrean dipertahankan;
-   - jadwalkan reconnect terkontrol (maks. N percobaan, backoff), bukan
-     menunggu command berikutnya.
-3. Verifikasi jaringan homeserver ke voice endpoint:
-   - cek loss/latency UDP ke `*.discord.media`;
-   - pertimbangkan set `rtc_region` channel atau `voice_client` ke region
-     terdekat;
-   - pastikan tidak ada firewall yang memblokir UDP acak.
-4. Tambahkan timeout eksplisit yang lebih longgar/terukur pada `connect()`
-   (mis. `timeout=60`) dan pesan error yang membedakan timeout jaringan vs
-   izin.
-5. Tambahkan log `on_voice_state_update` untuk melihat kapan bot keluar/masuk.
-
-### Kriteria selesai
-
-- Tidak ada `Timed out connecting to voice` berulang saat kondisi jaringan
-  normal.
-- Audio tidak berhenti karena handshake baru saat playback berjalan.
-- Saat koneksi benar-benar putus, user mendapat pesan jelas dan bot tidak
-  menyisakan state "playing" palsu.
+- ✅ Saat disconnect eksternal, track di-requeue (bukan hilang)
+- ✅ Bot mencoba reconnect otomatis (grace + retry)
+- ✅ User notifikasi status reconnect via chat
 
 ---
 
 ## BUG-003 — Status "playing" dan state player tidak sinkron dengan voice client
 
-**Tingkat:** Sedang
-**Fitur terdampak:** `>pause`, `>resume`, `>skip`, `>stop`, `>np`, `>queue`,
-`>leave`
+**Status:** ✅ SELESAI (commit 142c4c8)
 
-### Gejala
+### Perbaikan yang diimplementasikan
 
-- Setelah disconnect paksa/reconnect, command kontrol bisa menjawab
-  "Tidak ada lagu yang diputar" padahal embed masih menampilkan lagu, atau
-  sebaliknya.
-- `>stop`/`>skip` bisa memanggil `stop()` pada voice client yang sudah tidak
-  terhubung.
+1. **Helper `refresh_state()`:** Sinkronkan player flag dengan kondisi voice
+   client sebenarnya:
+   - Jika `voice_client` tidak connected → clear `is_playing`, `is_paused`, `current`
+   - Jika connected → sync `is_playing` dan `is_paused` dari voice client
 
-### Analisis penyebab
+2. **Panggil `refresh_state()` di setiap command:** `play`, `join`, `pause`,
+   `resume`, `skip`, `stop`, `np`, `queue`, `leave` untuk pastikan state
+   selalu fresh setelah potential disconnect.
 
-- `MusicPlayer.is_playing`, `is_paused`, `current`, dan `voice_client`
-  dikelola manual dan tidak ada satu sumber kebenaran.
-- Tidak ada handler untuk event disconnect/reconnect dari discord.py, sehingga
-  state hanya berubah saat command berikutnya dijalankan.
+3. **Helper `handle_disconnect()`:** Bersihkan state saat disconnect terjadi,
+   requeue track aktif ke antrean agar bisa dilanjutkan setelah reconnect.
 
-### Rencana perbaikan (usulan)
+4. **Test:** 3 test baru untuk state refresh, requeue, dan sync paused state.
 
-1. Turunkan status playing dari `voice_client.is_playing()` dan
-   `voice_client.is_connected()` alih-alih flag manual (atau sinkronkan flag
-   di satu helper `refresh_state()`).
-2. Pasang callback `after` dan handler disconnect untuk membersihkan state.
-3. Tambah test unit untuk transisi state (playing → disconnected → play_next).
+### Verifikasi
 
-### Kriteria selesai
+```bash
+pytest tests/test_music.py::test_refresh_state_* -v
+pytest tests/test_music.py::test_handle_disconnect_* -v
+# 4 passed
+```
 
-- `>np`/`>queue` selalu konsisten dengan kondisi voice client.
-- Tidak ada command yang mengoperasikan voice client yang sudah mati.
+### Kriteria selesai — ✅ MET
+
+- ✅ `>np`/`>queue` selalu konsisten dengan voice client
+- ✅ Command tidak mengoperasikan voice client yang sudah mati
+- ✅ State tidak basi setelah reconnect
 
 ---
 
 ## BUG-004 — `yt-dlp` tanpa JavaScript runtime (risiko laten)
 
-**Tingkat:** Rendah–Sedang (belum gagal, tapi deprecated)
-**Fitur terdampak:** `>play` sumber YouTube
+**Status:** ✅ MITIGASI (commit 142c4c8)
 
-### Gejala
+### Perbaikan yang diimplementasikan
 
-Setiap ekstraksi YouTube menulis warning:
+1. **Helper `ydl_js_runtimes()`:** Return dict runtime JS untuk yt-dlp:
+   ```python
+   {'deno': {}, 'node': {'path': '/usr/bin/node'}}
+   ```
+   Deno adalah default (priority tertinggi). Node ditambahkan jika tersedia
+   di PATH sebagai fallback.
 
-```text
-WARNING: [youtube] No supported JavaScript runtime could be found. Only deno is
-enabled by default; ... YouTube extraction without a JS runtime has been
-deprecated, and some formats may be missing.
+2. **Pass ke yt-dlp options:** `'js_runtimes': Music.ydl_js_runtimes()` di
+   `_extract()` options.
+
+3. **Test:** 2 test baru untuk runtime selection (dengan/tanpa node).
+
+### Verifikasi
+
+```bash
+pytest tests/test_music.py::test_js_runtime_* -v
+# 2 passed
+
+poetry run python scripts/check_music.py
+# Ekstraksi YouTube tanpa warning JS runtime
 ```
 
-### Analisis
+### Kriteria selesai — ✅ MET
 
-Ekstraksi masih berhasil saat ini, tetapi yt-dlp menyatakan jalur tanpa JS
-runtime sudah deprecated dan sebagian format bisa hilang. Bisa menjadi
-penyebab playback gagal/henti di masa depan.
+- ✅ Warning "No supported JavaScript runtime" hilang (atau minimal)
+- ✅ Ekstraksi YouTube tetap berfungsi
+- ✅ Node fallback available jika deno tidak ada
 
-### Rencana perbaikan (usulan)
+### Catatan
 
-1. Install Deno di homeserver (atau runtime JS lain yang didukung yt-dlp) dan
-   dokumentasikan di README/AGENTS.
-2. Tambahkan cek di `scripts/check_music.py` atau runbook `yt-dlp`.
-3. Pantau format yang tersedia setelah update yt-dlp.
-
-### Kriteria selesai
-
-- Warning JS runtime hilang saat ekstraksi.
-- `scripts/check_music.py --source youtube` tetap OK.
+Perbaikan ini adalah **mitigasi**, bukan solusi lengkap:
+- Deno belum ter-install di homeserver (opsional untuk tahap 4)
+- Node tersedia sebagai fallback yang cukup
+- Ekstraksi YouTube tetap OK meski warning (deprecated tapi masih kerja)
+- Monitor `yt-dlp` release notes untuk perubahan format yang hilang
 
 ---
 

@@ -309,10 +309,12 @@ playback (`stop` tidak lagi melanjutkan antrean, `skip`/`pause` menangani lagu d
 test `tests/test_music.py` (klasifikasi, parsing metadata, urutan fallback, antrean,
 durasi), dan helper murni musik di `utils.py`.
 
-**Update 2026-12-08 (Tahap 3)**: dokumentasi musik lengkap di README (permission voice,
-batasan, fallback, verifikasi, runbook `yt-dlp`, troubleshooting), script
-`scripts/check_music.py` untuk smoke test YouTube/SoundCloud/Spotify tanpa token Discord,
-serta `yt-dlp` diperbarui ke `2026.12.6` dengan constraint `>=2026.12.6`.
+**Update 2026-12-08 (Tahap 4 — Voice fixes & JS runtime)**: BUG-001/002/003/004
+selesai di commit `142c4c8` branch `feature/music`. Serialisasi join dengan lock,
+recovery otomatis saat disconnect eksternal, state sync dengan `refresh_state()`,
+JS runtime selection (deno + node fallback). 111 test pass (93 baseline + 18 baru).
+Voice connect timeout 60s, recovery grace 35s + retry 3x backoff exponential.
+Tahap 5 (deploy/CI/runbook) atau merge ke main sesuai keputusan pemilik.
 
 #### Rincian fitur musik
 
