@@ -28,8 +28,9 @@ Prefix default: `>`
 
 Hanya `>nrp` yang aktif di `cogs/productive.py`; command akademik lainnya masih dinonaktifkan (dikomentari).
 
-**Musik (Tahap 1)**: `>play`, `pause`, `resume`, `skip`, `stop`, `queue`, `np`, `volume`, `leave` sudah aktif.
-Putar lagu dari judul, link YouTube, atau link Spotify. Fallback ke SoundCloud masih dalam pengembangan.
+**Musik (Tahap 2)**: `>play`, `pause`, `resume`, `skip`, `stop`, `queue`, `np`, `volume`, `leave` sudah aktif.
+Putar lagu dari judul, link YouTube, atau link Spotify. Jika YouTube gagal, bot memakai
+metadata Spotify untuk mencari di SoundCloud, lalu fallback langsung ke SoundCloud.
 
 ## Prasyarat
 
@@ -63,14 +64,14 @@ poetry install
 
 2. Aktifkan **Message Content Intent** untuk bot di [Discord Developer Portal](https://discord.com/developers/applications) (tab Bot → Privileged Gateway Intents). Tanpa intent ini, command prefix `>` tidak akan terbaca.
 
-3. (Opsional) Untuk fitur musik dengan fallback Spotify, tambah credential di `.env`:
+3. (Opsional) Untuk metadata Spotify di jalur fallback, tambah credential di `.env`:
 
    ```bash
    SPOTIFY_CLIENT_ID=your_client_id
    SPOTIFY_CLIENT_SECRET=your_client_secret
    ```
    
-   Dapatkan dari [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). Musik bisa jalan tanpa ini (hanya YouTube dan SoundCloud).
+   Dapatkan dari [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). Tanpa credential, bot tetap memakai oEmbed Spotify untuk mendapatkan judul dan artis; musik tetap bisa jalan lewat YouTube/SoundCloud.
 
 `main.py` memuat `.env` secara otomatis menggunakan `python-dotenv`. Environment variable `TOKEN` juga tetap bisa di-set langsung (misalnya lewat systemd atau Docker). Jika token pernah bocor, rotasi token di portal lalu perbarui `.env`.
 
@@ -100,6 +101,7 @@ scripts/
 tests/
   test_utils.py    # test pytest untuk helper murni
   test_help.py     # test helper command help
+  test_music.py    # test klasifikasi input, metadata, fallback, antrean
 pyproject.toml     # dependency Poetry
 poetry.lock        # lockfile Poetry
 ```
@@ -133,10 +135,13 @@ yang sama dan Anda harus di voice channel.
 >play https://open.spotify.com/track/...
 ```
 
-Fallback: YouTube → SoundCloud (sedang dikembangkan di Tahap 2+).
-Durasi lagu dibatasi max 10 menit; antrean max 50 track.
+Fallback: YouTube → metadata Spotify (Web API/oEmbed) → SoundCloud → SoundCloud
+langsung. Durasi lagu dibatasi max 10 menit; antrean max 50 track.
 
-Credential Spotify opsional; musik tetap bisa jalan tanpa itu.
+Credential Spotify opsional; tanpa credential bot memakai oEmbed untuk metadata.
+
+Ekstraksi memakai `yt-dlp`. Jika YouTube/SoundCloud mengubah sistemnya dan lagu gagal
+diekstrak, perbarui dependency dengan `poetry update yt-dlp`.
 
 ## Menjalankan test
 

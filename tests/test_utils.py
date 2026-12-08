@@ -386,6 +386,22 @@ def test_keyed_ttl_cache_evicts_when_full() -> None:
     assert cache.get("c") == 3
 
 
+def test_format_duration_formats_minutes_and_hours() -> None:
+    assert utils.format_duration(0) == "0:00"
+    assert utils.format_duration(45) == "0:45"
+    assert utils.format_duration(225) == "3:45"
+    assert utils.format_duration(5025) == "1:23:45"
+
+    with pytest.raises(ValueError):
+        utils.format_duration(-1)
+
+
+def test_clamp_bounds() -> None:
+    assert utils.clamp(-5, 0, 100) == 0
+    assert utils.clamp(50, 0, 100) == 50
+    assert utils.clamp(150, 0, 100) == 100
+
+
 def test_config_sholat_uses_v3() -> None:
     assert "/v3/" in config.SHOLAT_API_URL
     assert "{city_id}" in config.SHOLAT_API_URL

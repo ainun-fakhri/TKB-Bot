@@ -58,3 +58,10 @@ MUSIC_MAX_TRACK_SECONDS = 600
 MUSIC_IDLE_DISCONNECT_SECONDS = 300
 MUSIC_EXTRACT_TIMEOUT_SECONDS = 30
 MUSIC_DEFAULT_VOLUME = 50
+
+# Spotify (opsional; fallback metadata tanpa credential memakai oEmbed)
+SPOTIFY_TOKEN_URL = "https://accounts.spotify.com/api/token"
+SPOTIFY_TRACK_API_URL = "https://api.spotify.com/v1/tracks/{track_id}"
+SPOTIFY_OEMBED_URL = "https://open.spotify.com/oembed"
+SPOTIFY_TRACK_PAGE_URL = "https://open.spotify.com/track/{track_id}"
+SPOTIFY_TOKEN_TTL_MARGIN_SECONDS = 60

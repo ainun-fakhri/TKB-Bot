@@ -7,7 +7,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from difflib import get_close_matches
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 MIN_GALLERY_ID = 100_000
 MAX_GALLERY_ID = 599_999
@@ -414,6 +414,145 @@ def format_duration(seconds: int) -> str:
 def clamp(value: int, min_val: int, max_val: int) -> int:
     """Batasi nilai agar berada dalam rentang [min_val, max_val]."""
     return max(min_val, min(value, max_val))
+
+
+# --- Musik -----------------------------------------------------------------
+
+YOUTUBE_URL_PATTERN = re.compile(
+    r"^(?:https?://)?(?:www\.|m\.|music\.)?"
+    r"(?:youtube\.com/(?:watch\?|shorts/|live/)|youtu\.be/)\S+",
+    re.IGNORECASE,
+)
+SPOTIFY_TRACK_URL_PATTERN = re.compile(
+    r"^(?:https?://)?(?:open\.)?spotify\.com/(?:intl-[a-z-]+/)?track/"
+    r"([A-Za-z0-9]{22})(?:[?#]\S*)?$",
+    re.IGNORECASE,
+)
+
+MusicQueryKind = Literal["youtube", "spotify", "search"]
+
+
+@dataclass(frozen=True)
+class MusicQuery:
+    """Hasil klasifikasi input command `>play`."""
+
+    kind: MusicQueryKind
+    value: str
+    track_id: str = ""
+
+
+@dataclass(frozen=True)
+class SpotifyTrackMetadata:
+    """Metadata lagu Spotify untuk dijadikan kata kunci pencarian."""
+
+    title: str
+    artist: str = ""
+    duration_seconds: int = 0
+    thumbnail: str = ""
+
+    @property
+    def search_query(self) -> str:
+        """Gabungkan judul dan artis sebagai kata kunci pencarian."""
+        return " ".join(part for part in (self.title, self.artist) if part).strip()
+
+
+def classify_music_query(query: str) -> MusicQuery:
+    """Tentukan apakah input berupa link YouTube, link Spotify, atau teks."""
+    value = query.strip()
+    if not value:
+        raise ValueError("kata kunci musik tidak boleh kosong")
+
+    spotify_match = SPOTIFY_TRACK_URL_PATTERN.fullmatch(value)
+    if spotify_match:
+        return MusicQuery(
+            kind="spotify",
+            value=value,
+            track_id=spotify_match.group(1),
+        )
+
+    if YOUTUBE_URL_PATTERN.match(value):
+        return MusicQuery(kind="youtube", value=value)
+
+    return MusicQuery(kind="search", value=value)
+
+
+def _required_text(payload: dict[str, Any], field: str) -> str:
+    value = payload.get(field)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"field {field} tidak valid")
+    return value.strip()
+
+
+def _optional_text(payload: dict[str, Any], field: str) -> str:
+    value = payload.get(field)
+    return value.strip() if isinstance(value, str) else ""
+
+
+def parse_spotify_oembed_payload(payload: object) -> SpotifyTrackMetadata:
+    """Validasi response oEmbed Spotify menjadi metadata lagu."""
+    if not isinstance(payload, dict):
+        raise ValueError("payload oEmbed Spotify harus object")
+
+    title = _required_text(payload, "title")
+    artist = _optional_text(payload, "author_name")
+    thumbnail = _optional_text(payload, "thumbnail_url")
+    return SpotifyTrackMetadata(
+        title=title,
+        artist=artist,
+        thumbnail=thumbnail,
+    )
+
+
+def parse_spotify_track_payload(payload: object) -> SpotifyTrackMetadata:
+    """Validasi response Spotify Web API `/tracks/{id}`."""
+    if not isinstance(payload, dict):
+        raise ValueError("payload track Spotify harus object")
+
+    title = _required_text(payload, "name")
+
+    artists_payload = payload.get("artists")
+    if not isinstance(artists_payload, list):
+        raise ValueError("field artists Spotify tidak valid")
+    artists = [
+        artist["name"].strip()
+        for artist in artists_payload
+        if isinstance(artist, dict)
+        and isinstance(artist.get("name"), str)
+        and artist["name"].strip()
+    ]
+    if not artists:
+        raise ValueError("field artists Spotify tidak berisi nama")
+
+    duration_ms = payload.get("duration_ms")
+    duration_seconds = (
+        duration_ms // 1000
+        if isinstance(duration_ms, int) and duration_ms > 0
+        else 0
+    )
+
+    thumbnail = ""
+    album = payload.get("album")
+    if isinstance(album, dict):
+        images = album.get("images")
+        if isinstance(images, list):
+            for image in images:
+                if isinstance(image, dict) and isinstance(image.get("url"), str):
+                    thumbnail = image["url"].strip()
+                    break
+
+    return SpotifyTrackMetadata(
+        title=title,
+        artist=", ".join(artists),
+        duration_seconds=duration_seconds,
+        thumbnail=thumbnail,
+    )
+
+
+def is_track_duration_allowed(seconds: int, max_seconds: int) -> bool:
+    """Cek batas durasi; durasi 0 berarti tidak diketahui dan tetap diizinkan."""
+    if max_seconds < 1:
+        raise ValueError("max_seconds harus lebih dari 0")
+    return seconds <= 0 or seconds <= max_seconds
 
 
 def group_help_entries(

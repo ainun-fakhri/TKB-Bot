@@ -47,6 +47,7 @@ scripts/
 tests/
   test_utils.py         # test pytest untuk helper murni dan konfigurasi
   test_help.py          # test helper command help dan pemetaan kategori
+  test_music.py         # test klasifikasi input, metadata Spotify, fallback, antrean
 .env.example            # template environment
 .gitignore              # .env dan file lokal tidak boleh masuk Git
 README.md               # dokumentasi untuk manusia
@@ -269,13 +270,19 @@ type hint + docstring, penyederhanaan `nh`, test pytest, pemisahan cog `nsfw`,
 aktivasi command `nrp`, validasi response API `quote`/`cat`, cache quote, help per kategori,
 serta migrasi `sholat` ke myQuran v3 dan dropdown provinsi/kota sudah selesai. 
 
-Prioritas berikutnya: fitur musik Tahap 2+ (fallback Spotify/SoundCloud, hardening, test),
-lalu keputusan command lain di `cogs/productive.py`.
+Prioritas berikutnya: fitur musik Tahap 3+ (oEmbed sudah masuk Tahap 2), lalu keputusan
+command lain di `cogs/productive.py`.
 
 **Update 2026-12-07**: Tahap 1 musik selesai pada branch `feature/music` (commit `0f4a452`).
 Command `>play`, `pause`, `resume`, `skip`, `stop`, `queue`, `np`, `volume`, `leave` aktif.
 YouTube ekstraksi via `yt-dlp`, antrean max 50 track, durasi max 10 menit, idle disconnect 5 menit.
-Fallback Spotify/SoundCloud masih dalam Tahap 2+.
+
+**Update 2026-12-08**: Tahap 2 musik selesai di branch `feature/music`: fallback
+YouTube → metadata Spotify → SoundCloud → SoundCloud langsung, token Spotify
+client-credentials dengan cache, fallback oEmbed tanpa credential, perbaikan state
+playback (`stop` tidak lagi melanjutkan antrean, `skip`/`pause` menangani lagu dijeda),
+test `tests/test_music.py` (klasifikasi, parsing metadata, urutan fallback, antrean,
+durasi), dan helper murni musik di `utils.py`.
 
 #### Rincian fitur musik
 
@@ -283,24 +290,25 @@ Input: `>play <judul lagu | link YouTube | link Spotify>`
 
 Urutan sumber:
 1. YouTube (`ytsearch`) → stream `yt-dlp`
-2. Jika YouTube gagal: Spotify Web API (metadata) → SoundCloud (`scsearch`)
-3. Jika Spotify gagal: SoundCloud langsung (`scsearch`)
+2. Jika YouTube gagal dan input link Spotify: metadata Spotify Web API (atau oEmbed
+   bila credential kosong) → SoundCloud (`scsearch`) dengan judul + artis
+3. Jika masih gagal: SoundCloud langsung (`scsearch`) dengan query asli
 4. Jika semua gagal: error fallback
 
 | Item | Detail |
 |---|---|
 | Command | `>play`, `>pause`, `>resume`, `>skip`, `>stop`, `>queue`, `>np`, `>volume <0-100>`, `>leave` |
-| Env | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` (opsional; Spotify dilewati jika kosong) |
-| Config | `MUSIC_MAX_QUEUE=50`, `MUSIC_MAX_TRACK_SECONDS=600`, `MUSIC_IDLE_DISCONNECT_SECONDS=300`, `MUSIC_EXTRACT_TIMEOUT_SECONDS=30`, `MUSIC_DEFAULT_VOLUME=50` |
+| Env | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` (opsional; metadata jatuh ke oEmbed jika kosong) |
+| Config | `MUSIC_MAX_QUEUE=50`, `MUSIC_MAX_TRACK_SECONDS=600`, `MUSIC_IDLE_DISCONNECT_SECONDS=300`, `MUSIC_EXTRACT_TIMEOUT_SECONDS=30`, `MUSIC_DEFAULT_VOLUME=50`, endpoint Spotify |
 | Dependensi | `discord.py[voice]` (PyNaCl, davey), `yt-dlp` |
 | Prasyarat host | `ffmpeg` |
-| Cog | `cogs/music.py` dengan class `Player` per guild |
+| Cog | `cogs/music.py` dengan class `Music` dan `MusicPlayer` per guild |
 | Akses | semua member yang di voice channel yang sama |
-| Test | klasifikasi input, urutan fallback, parsing oEmbed, antrean, durasi, volume |
+| Test | klasifikasi input, urutan fallback, parsing oEmbed/Web API, antrean, durasi |
 | Docs | README (ffmpeg, credential Spotify), AGENTS (entri musik), runbook update `yt-dlp` |
 | Tahap 1 | ✅ fondasi voice + YouTube + antrean (commit 0f4a452) |
-| Tahap 2 | fallback Spotify → SoundCloud, hardening, test |
-| Tahap 3 | dokumentasi lengkap, integrasi oEmbed Spotify |
+| Tahap 2 | ✅ fallback Spotify → SoundCloud, hardening, test |
+| Tahap 3 | dokumentasi lengkap, runbook update `yt-dlp` |
 | Tahap 4 | deploy, runbook, CI/CD untuk musik |
 
 ### P2 — Tooling, testing, dan deployment
