@@ -1079,6 +1079,37 @@ class Music(commands.Cog):
         await player.disconnect()
         await ctx.send("👋 Bot keluar dari voice channel.")
 
+    @commands.command(help="Hapus lagu dari antrean berdasarkan nomor")
+    async def remove(
+        self,
+        ctx: commands.Context,
+        position: int,
+    ) -> None:
+        if ctx.guild is None:
+            await ctx.send("❌ Command musik hanya bisa dipakai di server.")
+            return
+        
+        player = self.get_player(ctx.guild)
+        player.refresh_state()
+        
+        if not player.queue:
+            await ctx.send("❌ Antrean kosong.")
+            return
+        
+        # Validasi posisi (user input adalah 1-indexed)
+        if position < 1 or position > len(player.queue):
+            await ctx.send(
+                f"❌ Nomor antrean harus antara 1 dan {len(player.queue)}."
+            )
+            return
+        
+        # Convert ke 0-indexed
+        removed_track = player.queue.pop(position - 1)
+        
+        await ctx.send(
+            f"✅ Lagu dihapus: **{removed_track.title}** - {removed_track.uploader}"
+        )
+
 
 async def setup(client: commands.Bot) -> None:
     await client.add_cog(Music(client))
