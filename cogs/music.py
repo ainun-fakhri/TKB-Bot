@@ -853,7 +853,7 @@ class Music(commands.Cog):
         player.current = None
         await self.play_next(player, channel)
 
-    @commands.command(help="Putar lagu dari judul, link YouTube, atau link Spotify")
+    @commands.command(help="Putar lagu dari judul, link YouTube, atau link Spotify", aliases=["p"])
     @commands.cooldown(1, 3, commands.BucketType.guild)
     async def play(
         self,
@@ -1008,8 +1008,8 @@ class Music(commands.Cog):
         await ctx.send("⏹️ Musik dihentikan dan antrean dihapus.")
         player.schedule_idle_disconnect()
 
-    @commands.command(help="Lihat lagu yang sedang diputar")
-    async def np(self, ctx: commands.Context) -> None:
+    @commands.command(help="Lihat lagu yang sedang diputar", aliases=["np"])
+    async def nowplaying(self, ctx: commands.Context) -> None:
         player = self.get_player(ctx.guild)
         player.refresh_state()
         if not player.current:
@@ -1030,7 +1030,7 @@ class Music(commands.Cog):
             embed.set_thumbnail(url=player.current.thumbnail)
         await ctx.send(embed=embed)
 
-    @commands.command(help="Lihat antrean lagu")
+    @commands.command(help="Lihat antrean lagu", aliases=["q"])
     async def queue(self, ctx: commands.Context) -> None:
         player = self.get_player(ctx.guild)
         player.refresh_state()
@@ -1038,7 +1038,7 @@ class Music(commands.Cog):
             await ctx.send(
                 "❌ Antrean kosong."
                 if not player.current
-                else f"✅ Hanya {player.current.title} (tidak ada yang antri)"
+                else f"tidak ada antrian"
             )
             return
         lines = [
@@ -1055,7 +1055,7 @@ class Music(commands.Cog):
         )
         await ctx.send(embed=embed)
 
-    @commands.command(help="Atur volume musik (0-100)")
+    @commands.command(help="Atur volume musik (0-100)", aliases=["vol"])
     async def volume(
         self,
         ctx: commands.Context,
