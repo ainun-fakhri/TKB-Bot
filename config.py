@@ -41,7 +41,7 @@ SHOLAT_VIEW_TIMEOUT_SECONDS = 300
 
 # Tampilan command help
 HELP_VIEW_TIMEOUT_SECONDS = 180
-HELP_PAGE_SIZE = 25
+HELP_PAGE_SIZE = 5
 HELP_CATEGORY_ORDER = ("Umum", "Hiburan", "Akademik", "Jadwal Sholat", "NSFW", "Musik")
 HELP_CATEGORY_NAMES = {
     "Help": "Umum",
