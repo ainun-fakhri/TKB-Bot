@@ -20,7 +20,7 @@ from yt_dlp.utils import DownloadError
 
 import config
 import utils
-from cogs.music_queue_view import MusicQueueView
+from cogs._music_queue_view import MusicQueueView
 
 log = logging.getLogger("tkb-bot.music")
 
