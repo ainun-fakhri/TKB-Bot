@@ -20,6 +20,7 @@ from yt_dlp.utils import DownloadError
 
 import config
 import utils
+from cogs.music_queue_view import MusicQueueView
 
 log = logging.getLogger("tkb-bot.music")
 
@@ -1038,22 +1039,19 @@ class Music(commands.Cog):
             await ctx.send(
                 "❌ Antrean kosong."
                 if not player.current
-                else f"tidak ada antrian"
+                else "Tidak ada antrian"
             )
             return
-        lines = [
-            f"**{i + 1}. {track.title}** ({track.duration_text})"
-            for i, track in enumerate(player.queue[:10])
-        ]
-        desc = "\n".join(lines)
-        if len(player.queue) > 10:
-            desc += f"\n... dan {len(player.queue) - 10} track lagi"
-        embed = discord.Embed(
-            title=f"📋 Antrean ({len(player.queue)} track)",
-            description=desc,
-            colour=EMBED_COLOUR,
+        
+        view = MusicQueueView(
+            author_id=ctx.author.id,
+            player=player,
+            prefix=ctx.prefix or config.PREFIX,
         )
-        await ctx.send(embed=embed)
+        
+        embed = view._build_queue_embed()
+        message = await ctx.send(embed=embed, view=view)
+        view.attach_message(message)
 
     @commands.command(help="Atur volume musik (0-100)", aliases=["vol"])
     async def volume(
