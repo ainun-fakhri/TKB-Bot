@@ -17,6 +17,7 @@ Prefix default: `>`
 | `>nh` | Link nhentai acak (hanya channel NSFW) |
 | `>nrp` | Daftar NRP dan nama mahasiswa |
 | `>play <judul/link>` | Putar lagu dari judul, link YouTube, atau link Spotify |
+| `>join` | Bot bergabung ke voice channel Anda |
 | `>pause` | Jeda lagu |
 | `>resume` | Lanjutkan lagu |
 | `>skip` | Lewati ke lagu berikutnya |
@@ -28,7 +29,7 @@ Prefix default: `>`
 
 Hanya `>nrp` yang aktif di `cogs/productive.py`; command akademik lainnya masih dinonaktifkan (dikomentari).
 
-**Musik (Tahap 3)**: `>play`, `pause`, `resume`, `skip`, `stop`, `queue`, `np`, `volume`, `leave` sudah aktif.
+**Musik (Tahap 3)**: `>play`, `>join`, `pause`, `resume`, `skip`, `stop`, `queue`, `np`, `volume`, `leave` sudah aktif.
 Putar lagu dari judul, link YouTube, atau link Spotify. Jika YouTube gagal, bot memakai
 metadata Spotify untuk mencari di SoundCloud, lalu fallback langsung ke SoundCloud.
 
@@ -227,6 +228,7 @@ biasanya `Requested format is not available` atau `No suitable extractor`.
 | `Requested format is not available`, `No suitable extractor`, atau lagu tidak ditemukan | `yt-dlp` usang atau situs sumber berubah | Jalankan runbook update `yt-dlp` di atas |
 | `Sign in to confirm you're not a bot` | YouTube memblokir IP datacenter/VPN | Perbarui `yt-dlp` dulu; jika tetap, jalankan dari IP rumahan atau tunggu. Cookie browser belum didukung |
 | Bot join voice tetapi tidak ada suara | `ffmpeg` tidak terpasang atau tidak ada di `PATH` | Jalankan `ffmpeg -version`, install bila perlu, lalu restart bot |
+| Bot join, embed lagu muncul, tetapi semua orang tidak mendengar apa pun | Kombinasi `discord.py 2.7.1` + `davey 0.2.x`: DAVE (E2EE) tidak pernah siap sehingga audio dibuang client Discord. Cek log `Memutar ... dave=1` lalu status `can_encrypt`; bila `False` terus | Pin `davey>=0.1.7,<0.2.0` di `pyproject.toml` (sudah dipin di repo). Jalankan `poetry lock` + `poetry install` lalu restart bot. Lepas pin setelah discord.py mendukung davey 0.2 (Rapptz/discord.py#10548) |
 | `Error: ffmpeg not found` di log | Sama seperti di atas | Install `ffmpeg` dan pastikan service memakai `PATH` yang benar |
 | Bot keluar sendiri setelah lagu selesai | Idle disconnect 5 menit | Normal; tambah lagu sebelum waktu habis |
 | `Antrean penuh (50 track)` | Batas antrean | Tunggu, `>skip`, atau `>stop` |

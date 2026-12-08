@@ -59,6 +59,14 @@ MUSIC_IDLE_DISCONNECT_SECONDS = 300
 MUSIC_EXTRACT_TIMEOUT_SECONDS = 30
 MUSIC_DEFAULT_VOLUME = 50
 
+# Voice: timeout, adopsi koneksi yang sedang berjalan, dan pemulihan otomatis
+MUSIC_VOICE_CONNECT_TIMEOUT_SECONDS = 60
+MUSIC_VOICE_ATTACH_TIMEOUT_SECONDS = 30
+MUSIC_VOICE_RECOVERY_GRACE_SECONDS = 35
+MUSIC_VOICE_RECOVERY_POLL_SECONDS = 1.0
+MUSIC_VOICE_RECONNECT_ATTEMPTS = 3
+MUSIC_VOICE_RECONNECT_BACKOFF_SECONDS = 2
+
 # Spotify (opsional; fallback metadata tanpa credential memakai oEmbed)
 SPOTIFY_TOKEN_URL = "https://accounts.spotify.com/api/token"
 SPOTIFY_TRACK_API_URL = "https://api.spotify.com/v1/tracks/{track_id}"

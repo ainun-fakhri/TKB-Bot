@@ -1,7 +1,9 @@
 """Test logika musik tanpa koneksi Discord atau jaringan."""
 
 import asyncio
+from types import SimpleNamespace
 
+import discord
 import pytest
 
 import config
@@ -305,6 +307,25 @@ def test_resolve_track_spotify_retries_raw_query_after_metadata_failure(
     assert calls["soundcloud"] == ["Yellow Coldplay", query.value]
 
 
+def test_ffmpeg_before_options_includes_user_agent() -> None:
+    with_headers = Track(
+        title="Lagu",
+        url="https://example.com/stream",
+        duration_seconds=180,
+        http_headers={"User-Agent": "Mozilla/5.0 Test"},
+    )
+    options = Music.ffmpeg_before_options(with_headers)
+    assert "-reconnect_streamed 1" in options
+    assert "-user_agent 'Mozilla/5.0 Test'" in options
+
+    without_headers = Track(
+        title="Lagu",
+        url="https://example.com/stream",
+        duration_seconds=180,
+    )
+    assert "-user_agent" not in Music.ffmpeg_before_options(without_headers)
+
+
 def test_music_config_values() -> None:
     assert config.MUSIC_MAX_QUEUE == 50
     assert config.MUSIC_MAX_TRACK_SECONDS == 600
@@ -326,3 +347,532 @@ def test_spotify_credentials_requires_both_values(
 
     monkeypatch.setenv("SPOTIFY_CLIENT_SECRET", "client-secret")
     assert Music.spotify_credentials() == ("client-id", "client-secret")
+
+
+# --- Voice: pemilihan koneksi dan sinkronisasi state -----------------------
+
+
+class _FakePermissions:
+    def __init__(self, speak: bool = True) -> None:
+        self.speak = speak
+
+
+class _FakeConnectionState:
+    def __init__(self, name: str = "connected") -> None:
+        self.name = name
+
+
+class _FakeConnection:
+    def __init__(self, state: str = "connected") -> None:
+        self.state = _FakeConnectionState(state)
+
+
+class FakeVoiceClient:
+    """Voice client palsu untuk menguji logika koneksi tanpa Discord."""
+
+    def __init__(
+        self,
+        channel: "FakeVoiceChannel",
+        *,
+        connected: bool = True,
+        state: str = "connected",
+    ) -> None:
+        self.channel = channel
+        self.connected = connected
+        self.moves: list[FakeVoiceChannel] = []
+        self.stop_calls = 0
+        self.disconnect_forces: list[bool] = []
+        self.playing = False
+        self.paused = False
+        self.wait_result = True
+        self._connection = _FakeConnection(state)
+
+    def is_connected(self) -> bool:
+        return self.connected
+
+    def is_playing(self) -> bool:
+        return self.playing
+
+    def is_paused(self) -> bool:
+        return self.paused
+
+    def wait_until_connected(self, timeout: float | None = None) -> bool:
+        if self.wait_result:
+            self.connected = True
+            self._connection.state.name = "connected"
+        else:
+            self.connected = False
+            self._connection.state.name = "disconnected"
+        return self.wait_result
+
+    async def move_to(self, channel: "FakeVoiceChannel", *, timeout=None) -> None:
+        self.moves.append(channel)
+        self.channel = channel
+        self.connected = True
+        self._connection.state.name = "connected"
+
+    async def disconnect(self, *, force: bool = False) -> None:
+        self.disconnect_forces.append(force)
+        self.connected = False
+        self.playing = False
+        self.paused = False
+        self._connection.state.name = "disconnected"
+        if self.channel.guild.voice_client is self:
+            self.channel.guild.voice_client = None
+
+    def stop(self) -> None:
+        self.stop_calls += 1
+        self.playing = False
+
+    def pause(self) -> None:
+        self.paused = True
+
+    def resume(self) -> None:
+        self.paused = False
+
+    def play(self, source, *, after=None) -> None:
+        self.playing = True
+
+
+class FakeVoiceChannel:
+    def __init__(
+        self,
+        channel_id: int,
+        guild: "FakeGuild",
+        name: str = "General",
+        *,
+        speak: bool = True,
+    ) -> None:
+        self.id = channel_id
+        self.guild = guild
+        self.name = name
+        self.speak = speak
+        self.connect_calls = 0
+        self.connect_delay = 0.0
+        self.connect_error: Exception | None = None
+
+    def permissions_for(self, member) -> _FakePermissions:
+        return _FakePermissions(self.speak)
+
+    async def connect(self, *, timeout: float = 30.0) -> "FakeVoiceClient":
+        self.connect_calls += 1
+        if self.connect_error is not None:
+            voice = FakeVoiceClient(
+                self,
+                connected=True,
+                state="connected",
+            )
+            self.guild.voice_client = voice
+            raise self.connect_error
+        voice = FakeVoiceClient(
+            self,
+            connected=False,
+            state="got_both_voice_updates",
+        )
+        self.guild.voice_client = voice
+        if self.connect_delay:
+            await asyncio.sleep(self.connect_delay)
+        voice.connected = True
+        voice._connection.state.name = "connected"
+        return voice
+
+
+class FakeGuild:
+    def __init__(self, guild_id: int = 1) -> None:
+        self.id = guild_id
+        self.me = SimpleNamespace()
+        self.voice_client: FakeVoiceClient | None = None
+
+
+class FakeTextChannel:
+    def __init__(self) -> None:
+        self.messages: list[object] = []
+
+    async def send(self, content=None, *, embed=None) -> None:
+        self.messages.append(content if content is not None else embed)
+
+
+class FakeContext:
+    def __init__(
+        self,
+        guild: FakeGuild,
+        voice_channel: FakeVoiceChannel | None,
+    ) -> None:
+        self.guild = guild
+        self.channel = FakeTextChannel()
+        self.author = SimpleNamespace(
+            voice=(
+                SimpleNamespace(channel=voice_channel)
+                if voice_channel is not None
+                else None
+            )
+        )
+
+    async def send(self, content=None, *, embed=None) -> None:
+        await self.channel.send(content, embed=embed)
+
+
+def _voice_setup(
+    guild_id: int = 1,
+) -> tuple[FakeGuild, FakeVoiceChannel, FakeContext, Music, MusicPlayer]:
+    guild = FakeGuild(guild_id)
+    channel = FakeVoiceChannel(10, guild)
+    ctx = FakeContext(guild, channel)
+    cog = Music(client=None)  # type: ignore[arg-type]
+    player = MusicPlayer(guild_id=guild_id, cog=cog)
+    return guild, channel, ctx, cog, player
+
+
+def test_ensure_voice_connects_when_guild_has_no_voice_client() -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player = _voice_setup()
+
+        result = await cog.ensure_voice(ctx, player)
+
+        assert result is channel
+        assert channel.connect_calls == 1
+        assert guild.voice_client is not None
+        assert player.voice_client is guild.voice_client
+
+    asyncio.run(run())
+
+
+def test_ensure_voice_adopts_existing_connected_client() -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player = _voice_setup()
+        existing = FakeVoiceClient(channel)
+        guild.voice_client = existing
+
+        result = await cog.ensure_voice(ctx, player)
+
+        assert result is channel
+        assert channel.connect_calls == 0
+        assert player.voice_client is existing
+
+    asyncio.run(run())
+
+
+def test_ensure_voice_moves_when_connected_elsewhere() -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player = _voice_setup()
+        other = FakeVoiceChannel(11, guild, name="Lain")
+        existing = FakeVoiceClient(other)
+        guild.voice_client = existing
+
+        result = await cog.ensure_voice(ctx, player)
+
+        assert result is channel
+        assert existing.moves == [channel]
+        assert channel.connect_calls == 0
+        assert player.voice_client is existing
+
+    asyncio.run(run())
+
+
+def test_ensure_voice_waits_for_in_progress_connection() -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player = _voice_setup()
+        connecting = FakeVoiceClient(
+            channel,
+            connected=False,
+            state="got_both_voice_updates",
+        )
+        guild.voice_client = connecting
+
+        result = await cog.ensure_voice(ctx, player)
+
+        assert result is channel
+        assert channel.connect_calls == 0
+        assert player.voice_client is connecting
+        assert connecting.connected is True
+
+    asyncio.run(run())
+
+
+def test_ensure_voice_replaces_dead_voice_client() -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player = _voice_setup()
+        dead = FakeVoiceClient(channel, connected=False, state="disconnected")
+        dead.wait_result = False
+        guild.voice_client = dead
+
+        result = await cog.ensure_voice(ctx, player)
+
+        assert result is channel
+        assert dead.disconnect_forces == [True]
+        assert channel.connect_calls == 1
+        assert player.voice_client is not dead
+        assert player.voice_client is not None
+        assert player.voice_client.is_connected()
+
+    asyncio.run(run())
+
+
+def test_ensure_voice_adopts_client_when_connect_raises_already_connected() -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player = _voice_setup()
+        channel.connect_error = discord.ClientException(
+            "Already connected to a voice channel."
+        )
+
+        result = await cog.ensure_voice(ctx, player)
+
+        assert result is channel
+        assert channel.connect_calls == 1
+        assert player.voice_client is guild.voice_client
+        assert player.voice_client is not None
+        assert player.voice_client.is_connected()
+        assert ctx.channel.messages == []
+
+    asyncio.run(run())
+
+
+def test_ensure_voice_serializes_concurrent_connects() -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player = _voice_setup()
+        channel.connect_delay = 0.05
+
+        results = await asyncio.gather(
+            cog.ensure_voice(ctx, player),
+            cog.ensure_voice(ctx, player),
+        )
+
+        assert results == [channel, channel]
+        assert channel.connect_calls == 1
+        assert player.voice_client is guild.voice_client
+
+    asyncio.run(run())
+
+
+def test_refresh_state_clears_stale_playing_state() -> None:
+    guild = FakeGuild()
+    channel = FakeVoiceChannel(10, guild)
+    player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
+    player.voice_client = FakeVoiceClient(channel, connected=False)
+    player.current = _track("aktif")
+    player.is_playing = True
+
+    player.refresh_state()
+
+    assert player.voice_client is None
+    assert player.current is None
+    assert player.is_playing is False
+    assert player.is_paused is False
+
+
+def test_refresh_state_syncs_paused_from_voice_client() -> None:
+    guild = FakeGuild()
+    channel = FakeVoiceChannel(10, guild)
+    player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
+    voice = FakeVoiceClient(channel)
+    voice.paused = True
+    player.voice_client = voice
+
+    player.refresh_state()
+
+    assert player.is_playing is True
+    assert player.is_paused is True
+
+
+def test_handle_disconnect_requeues_current_track_and_preserves_queue() -> None:
+    guild = FakeGuild()
+    channel = FakeVoiceChannel(10, guild)
+    player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
+    player.voice_client = FakeVoiceClient(channel)
+    active = _track("aktif")
+    upcoming = _track("berikutnya")
+    player.current = active
+    player.queue.append(upcoming)
+    player.is_playing = True
+
+    interrupted = player.handle_disconnect()
+
+    assert interrupted is active
+    assert player.voice_client is None
+    assert player.current is None
+    assert player.is_playing is False
+    assert player.queue == [active, upcoming]
+
+
+def _listener_member(guild: FakeGuild, bot_id: int = 99) -> SimpleNamespace:
+    return SimpleNamespace(id=bot_id, guild=guild)
+
+
+def test_voice_state_update_cleans_state_and_notifies_on_external_disconnect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild = FakeGuild()
+        channel = FakeVoiceChannel(10, guild)
+        bot = Music(client=SimpleNamespace(user=SimpleNamespace(id=99)))
+        player = MusicPlayer(guild_id=guild.id, cog=bot)
+        text = FakeTextChannel()
+        player.last_text_channel = text
+        player.voice_client = FakeVoiceClient(channel)
+        player.current = _track("aktif")
+        player.queue.append(_track("berikutnya"))
+        bot.players[guild.id] = player
+        recovered: list[tuple[MusicPlayer, FakeGuild, FakeVoiceChannel]] = []
+
+        async def fake_recover(p, g, c) -> None:
+            recovered.append((p, g, c))
+
+        monkeypatch.setattr(bot, "_recover_voice", fake_recover)
+
+        await bot.on_voice_state_update(
+            _listener_member(guild),
+            SimpleNamespace(channel=channel),
+            SimpleNamespace(channel=None),
+        )
+        await asyncio.sleep(0)
+
+        assert player.voice_client is None
+        assert player.current is None
+        assert player.queue[0].title == "aktif"
+        assert recovered == [(player, guild, channel)]
+        assert any("terputus" in str(message) for message in text.messages)
+
+    asyncio.run(run())
+
+
+def test_voice_state_update_skips_recovery_after_manual_leave(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild = FakeGuild()
+        channel = FakeVoiceChannel(10, guild)
+        bot = Music(client=SimpleNamespace(user=SimpleNamespace(id=99)))
+        player = MusicPlayer(guild_id=guild.id, cog=bot)
+        text = FakeTextChannel()
+        player.last_text_channel = text
+        player.voice_client = FakeVoiceClient(channel)
+        player.manual_disconnect = True
+        bot.players[guild.id] = player
+        recovered: list[object] = []
+
+        async def fake_recover(*args) -> None:
+            recovered.append(args)
+
+        monkeypatch.setattr(bot, "_recover_voice", fake_recover)
+
+        await bot.on_voice_state_update(
+            _listener_member(guild),
+            SimpleNamespace(channel=channel),
+            SimpleNamespace(channel=None),
+        )
+        await asyncio.sleep(0)
+
+        assert player.manual_disconnect is False
+        assert player.voice_client is None
+        assert recovered == []
+        assert text.messages == []
+
+    asyncio.run(run())
+
+
+def test_voice_state_update_ignores_other_members_and_moves() -> None:
+    async def run() -> None:
+        guild = FakeGuild()
+        channel = FakeVoiceChannel(10, guild)
+        bot = Music(client=SimpleNamespace(user=SimpleNamespace(id=99)))
+        player = MusicPlayer(guild_id=guild.id, cog=bot)
+        voice = FakeVoiceClient(channel)
+        player.voice_client = voice
+        bot.players[guild.id] = player
+
+        await bot.on_voice_state_update(
+            _listener_member(guild, bot_id=1),
+            SimpleNamespace(channel=channel),
+            SimpleNamespace(channel=None),
+        )
+        await bot.on_voice_state_update(
+            _listener_member(guild),
+            SimpleNamespace(channel=channel),
+            SimpleNamespace(channel=FakeVoiceChannel(11, guild)),
+        )
+
+        assert player.voice_client is voice
+
+    asyncio.run(run())
+
+
+def test_recover_voice_reconnects_after_grace(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild = FakeGuild()
+        channel = FakeVoiceChannel(10, guild)
+        bot = Music(client=SimpleNamespace(user=SimpleNamespace(id=99)))
+        player = MusicPlayer(guild_id=guild.id, cog=bot)
+        text = FakeTextChannel()
+        player.last_text_channel = text
+        player.queue.append(_track("lagu"))
+        monkeypatch.setattr(config, "MUSIC_VOICE_RECOVERY_GRACE_SECONDS", 0.0)
+        monkeypatch.setattr(config, "MUSIC_VOICE_RECONNECT_BACKOFF_SECONDS", 0.0)
+        played: list[FakeTextChannel] = []
+
+        async def fake_play_next(p, target) -> None:
+            played.append(target)
+
+        monkeypatch.setattr(bot, "play_next", fake_play_next)
+
+        await bot._recover_voice(player, guild, channel)
+
+        assert guild.voice_client is not None
+        assert player.voice_client is guild.voice_client
+        assert played == [text]
+        assert any("tersambung kembali" in str(m) for m in text.messages)
+
+    asyncio.run(run())
+
+
+def test_recover_voice_reports_failure_after_attempts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild = FakeGuild()
+        channel = FakeVoiceChannel(10, guild)
+        channel.connect_error = discord.ClientException("gagal")
+        bot = Music(client=SimpleNamespace(user=SimpleNamespace(id=99)))
+        player = MusicPlayer(guild_id=guild.id, cog=bot)
+        text = FakeTextChannel()
+        player.last_text_channel = text
+        player.queue.append(_track("lagu"))
+        monkeypatch.setattr(config, "MUSIC_VOICE_RECOVERY_GRACE_SECONDS", 0.0)
+        monkeypatch.setattr(config, "MUSIC_VOICE_RECONNECT_BACKOFF_SECONDS", 0.0)
+        monkeypatch.setattr(config, "MUSIC_VOICE_RECONNECT_ATTEMPTS", 1)
+
+        await bot._recover_voice(player, guild, channel)
+
+        assert channel.connect_calls >= 1
+        assert len(text.messages) >= 1
+        assert any("Gagal memulihkan" in str(m) for m in text.messages)
+
+    asyncio.run(run())
+
+
+def test_js_runtime_options_prefer_deno_and_include_node(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "shutil.which",
+        lambda name: "/usr/local/bin/node" if name == "node" else None,
+    )
+
+    options = Music.ydl_js_runtimes()
+
+    assert "deno" in options
+    assert options["node"] == {"path": "/usr/local/bin/node"}
+
+
+def test_js_runtime_options_without_node(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("shutil.which", lambda name: None)
+
+    assert Music.ydl_js_runtimes() == {"deno": {}}
+
+
+def test_new_voice_config_values() -> None:
+    assert config.MUSIC_VOICE_CONNECT_TIMEOUT_SECONDS >= 30
+    assert config.MUSIC_VOICE_RECONNECT_ATTEMPTS >= 1
+    assert config.MUSIC_VOICE_RECONNECT_BACKOFF_SECONDS >= 0
+    assert config.MUSIC_VOICE_RECOVERY_GRACE_SECONDS >= 0

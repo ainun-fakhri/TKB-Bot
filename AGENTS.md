@@ -244,6 +244,16 @@ Aturan:
   antrean habis. Pemutaran butuh `ffmpeg` di `PATH`.
 - `discord.py[voice]` sudah menarik PyNaCl dan davey; warning keduanya muncul bila
   dependency voice belum ter-install dengan benar (jalankan `poetry install`).
+- `davey` DIPIN ke `>=0.1.7,<0.2.0`. discord.py 2.7.1 belum memanggil
+  `prepare_transition`/`execute_transition` milik davey 0.2, sehingga sesi DAVE
+  tidak pernah siap (`can_encrypt=False`) dan listener tidak mendengar audio.
+  Lepas pin setelah discord.py mendukung davey 0.2 (Rapptz/discord.py#10548).
+- `yt-dlp` memberi warning "No supported JavaScript runtime" karena Deno tidak
+  terpasang; ekstraksi YouTube masih berjalan, tapi install Deno bila format
+  mulai hilang.
+- Bug musik yang masih terbuka (race `>join`/`>play`, voice putus di tengah
+  lagu, state player basi) beserta rencana perbaikannya dicatat di `BUGS.md`.
+  Baca file itu sebelum mengubah logika voice.
 - `poetry check` masih menghasilkan warning deprecation format `[tool.poetry]`.
 - Belum ada lint, pre-commit, atau CI; remote Git sudah terpasang.
 - Jika login gagal dengan `LoginFailure: Improper token has been passed.` atau
@@ -289,7 +299,7 @@ Prioritas berikutnya: Tahap 4 musik (deploy/CI) atau mulai tooling P2 (`ruff`, p
 lalu keputusan command lain di `cogs/productive.py`.
 
 **Update 2026-12-07**: Tahap 1 musik selesai pada branch `feature/music` (commit `0f4a452`).
-Command `>play`, `pause`, `resume`, `skip`, `stop`, `queue`, `np`, `volume`, `leave` aktif.
+Command `>play`, `>join`, `pause`, `resume`, `skip`, `stop`, `queue`, `np`, `volume`, `leave` aktif.
 YouTube ekstraksi via `yt-dlp`, antrean max 50 track, durasi max 10 menit, idle disconnect 5 menit.
 
 **Update 2026-12-08**: Tahap 2 musik selesai di branch `feature/music`: fallback
@@ -318,7 +328,7 @@ Urutan sumber:
 
 | Item | Detail |
 |---|---|
-| Command | `>play`, `>pause`, `>resume`, `>skip`, `>stop`, `>queue`, `>np`, `>volume <0-100>`, `>leave` |
+| Command | `>play`, `>join`, `>pause`, `>resume`, `>skip`, `>stop`, `>queue`, `>np`, `>volume <0-100>`, `>leave` |
 | Env | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` (opsional; metadata jatuh ke oEmbed jika kosong) |
 | Config | `MUSIC_MAX_QUEUE=50`, `MUSIC_MAX_TRACK_SECONDS=600`, `MUSIC_IDLE_DISCONNECT_SECONDS=300`, `MUSIC_EXTRACT_TIMEOUT_SECONDS=30`, `MUSIC_DEFAULT_VOLUME=50`, endpoint Spotify |
 | Dependensi | `discord.py[voice]` (PyNaCl, davey), `yt-dlp >= 2026.12.6` |

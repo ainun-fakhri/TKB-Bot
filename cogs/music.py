@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
 import os
+import shlex
+import shutil
 import time
 from dataclasses import dataclass, field
 from typing import Any, Optional
@@ -40,6 +43,7 @@ class Track:
     duration_seconds: int
     uploader: str = "Unknown"
     thumbnail: str = ""
+    http_headers: dict[str, str] = field(default_factory=dict)
 
     @property
     def duration_text(self) -> str:
@@ -59,7 +63,11 @@ class MusicPlayer:
     is_paused: bool = False
     volume: int = config.MUSIC_DEFAULT_VOLUME
     idle_task: Optional[asyncio.Task] = None
+    reconnect_task: Optional[asyncio.Task] = None
     playback_token: int = 0
+    manual_disconnect: bool = False
+    last_text_channel: Optional[discord.abc.Messageable] = None
+    connect_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
     def add_to_queue(self, track: Track) -> int:
         """Tambah track ke antrean, kembalikan posisi."""
@@ -77,16 +85,66 @@ class MusicPlayer:
         return self.playback_token
 
     async def disconnect(self) -> None:
-        """Putuskan voice dan bersihkan state."""
+        """Putuskan voice dan bersihkan state.
+
+        `manual_disconnect` membuat listener `on_voice_state_update` tidak
+        menganggap ini sebagai koneksi terputus tak terduga.
+        """
+        self.manual_disconnect = True
         self.next_playback_token()
         self.cancel_idle_disconnect()
-        if self.voice_client and self.voice_client.is_connected():
-            await self.voice_client.disconnect()
+        self.cancel_reconnect()
+        voice = self.voice_client
+        if voice and voice.is_connected():
+            try:
+                await voice.disconnect()
+            except Exception:
+                log.exception("Gagal memutus voice di guild %d", self.guild_id)
         self.voice_client = None
         self.current = None
         self.is_playing = False
         self.is_paused = False
         self.queue.clear()
+
+    def refresh_state(self) -> None:
+        """Sinkronkan flag player dengan kondisi voice client sebenarnya."""
+        voice = self.voice_client
+        if voice is not None and not voice.is_connected():
+            self.voice_client = None
+            voice = None
+
+        if voice is None:
+            self.is_playing = False
+            self.is_paused = False
+            self.current = None
+            return
+
+        self.is_playing = voice.is_playing() or voice.is_paused()
+        self.is_paused = voice.is_paused()
+
+    def handle_disconnect(self) -> Optional[Track]:
+        """Bersihkan state setelah voice benar-benar putus.
+
+        Track yang terhenti dikembalikan ke depan antrean agar bisa dilanjutkan.
+        Kembalikan track yang terhenti, atau `None`.
+        """
+        self.cancel_idle_disconnect()
+        self.cancel_reconnect()
+        self.next_playback_token()
+        interrupted = self.current
+        self.voice_client = None
+        self.current = None
+        self.is_playing = False
+        self.is_paused = False
+        if interrupted is not None and len(self.queue) < config.MUSIC_MAX_QUEUE:
+            self.queue.insert(0, interrupted)
+        return interrupted
+
+    def cancel_reconnect(self) -> None:
+        """Batalkan proses pemulihan voice yang sedang berjalan."""
+        if self.reconnect_task and not self.reconnect_task.done():
+            self.reconnect_task.cancel()
+        self.reconnect_task = None
 
     def cancel_idle_disconnect(self) -> None:
         """Batalkan jadwal idle disconnect yang sedang berjalan."""
@@ -164,6 +222,15 @@ class Music(commands.Cog):
             )
         return self.players[guild.id]
 
+    @staticmethod
+    def ydl_js_runtimes() -> dict[str, dict[str, str]]:
+        """Runtime JS untuk yt-dlp: deno (default) dan node bila tersedia."""
+        runtimes: dict[str, dict[str, str]] = {"deno": {}}
+        node_path = shutil.which("node")
+        if node_path:
+            runtimes["node"] = {"path": node_path}
+        return runtimes
+
     async def _extract(
         self,
         query: str,
@@ -171,7 +238,11 @@ class Music(commands.Cog):
         source: str,
     ) -> Optional[Track]:
         """Ekstrak track dari satu sumber memakai yt-dlp."""
-        options = {**YDL_BASE_OPTIONS, "default_search": default_search}
+        options = {
+            **YDL_BASE_OPTIONS,
+            "default_search": default_search,
+            "js_runtimes": self.ydl_js_runtimes(),
+        }
         try:
             with YoutubeDL(options) as ydl:
                 info = await asyncio.wait_for(
@@ -199,12 +270,24 @@ class Music(commands.Cog):
         except (TypeError, ValueError):
             duration = 0
 
+        raw_headers = entry.get("http_headers")
+        http_headers = (
+            {
+                str(key): str(value)
+                for key, value in raw_headers.items()
+                if isinstance(key, str) and isinstance(value, str)
+            }
+            if isinstance(raw_headers, dict)
+            else {}
+        )
+
         return Track(
             title=str(entry.get("title") or "Unknown"),
             url=stream_url,
             duration_seconds=duration,
             uploader=str(entry.get("uploader") or source),
             thumbnail=str(entry.get("thumbnail") or ""),
+            http_headers=http_headers,
         )
 
     async def extract_youtube(self, query: str) -> Optional[Track]:
@@ -352,6 +435,307 @@ class Music(commands.Cog):
 
         return None
 
+    @staticmethod
+    def ffmpeg_before_options(track: Track) -> str:
+        """Ops ffmpeg sebelum input, termasuk User-Agent dari yt-dlp."""
+        options = (
+            "-nostdin -reconnect 1 -reconnect_streamed 1 "
+            "-reconnect_delay_max 5"
+        )
+        user_agent = track.http_headers.get("User-Agent")
+        if user_agent:
+            options += f" -user_agent {shlex.quote(user_agent)}"
+        return options
+
+    @staticmethod
+    def _voice_state_name(voice: discord.VoiceClient) -> str:
+        """Nama state internal VoiceConnectionState ('' bila tidak diketahui)."""
+        connection = getattr(voice, "_connection", None)
+        state = getattr(connection, "state", None)
+        return str(getattr(state, "name", "")).lower()
+
+    async def _force_disconnect(self, voice: discord.VoiceClient) -> None:
+        """Paksa putus voice client yang basi/macet agar bisa konek ulang."""
+        try:
+            await voice.disconnect(force=True)
+        except Exception:
+            log.debug("Gagal memaksa putus voice client basi", exc_info=True)
+
+    async def _acquire_voice(
+        self,
+        guild: discord.Guild,
+        player: MusicPlayer,
+        channel: discord.VoiceChannel,
+    ) -> discord.VoiceClient:
+        """Dapatkan voice client terhubung ke `channel`.
+
+        `guild.voice_client` adalah sumber kebenaran: discord.py mendaftarkannya
+        sebelum handshake selesai. Pemanggil wajib memegang `connect_lock`.
+        """
+        voice = guild.voice_client
+
+        if voice is not None and not voice.is_connected():
+            if self._voice_state_name(voice) == "disconnected":
+                log.warning(
+                    "Membuang voice client basi di guild %d", player.guild_id
+                )
+                await self._force_disconnect(voice)
+                voice = None
+            else:
+                connected = await asyncio.to_thread(
+                    voice.wait_until_connected,
+                    config.MUSIC_VOICE_ATTACH_TIMEOUT_SECONDS,
+                )
+                if not connected:
+                    log.warning(
+                        "Voice client guild %d tidak selesai menyambung; dibuang",
+                        player.guild_id,
+                    )
+                    await self._force_disconnect(voice)
+                    voice = None
+
+        if voice is None:
+            try:
+                voice = await channel.connect(
+                    timeout=config.MUSIC_VOICE_CONNECT_TIMEOUT_SECONDS
+                )
+                log.info(
+                    "Terhubung ke voice '%s' di guild %d",
+                    channel.name,
+                    player.guild_id,
+                )
+            except discord.ClientException as exc:
+                if "already connected" not in str(exc).lower():
+                    raise
+                voice = guild.voice_client
+                if voice is None:
+                    raise
+                if not voice.is_connected():
+                    connected = await asyncio.to_thread(
+                        voice.wait_until_connected,
+                        config.MUSIC_VOICE_ATTACH_TIMEOUT_SECONDS,
+                    )
+                    if not connected:
+                        raise
+                log.info(
+                    "Mengadopsi voice client guild %d yang sudah ada",
+                    player.guild_id,
+                )
+
+        if voice.is_connected() and (
+            voice.channel is None or voice.channel.id != channel.id
+        ):
+            await voice.move_to(
+                channel,
+                timeout=config.MUSIC_VOICE_CONNECT_TIMEOUT_SECONDS,
+            )
+            log.info(
+                "Pindah voice ke '%s' di guild %d",
+                channel.name,
+                player.guild_id,
+            )
+
+        player.voice_client = voice
+        return voice
+
+    async def _ensure_voice_client(
+        self,
+        guild: discord.Guild,
+        player: MusicPlayer,
+        channel: discord.VoiceChannel,
+    ) -> discord.VoiceClient:
+        """Serialisasi join/move per guild agar tidak ada connect ganda."""
+        async with player.connect_lock:
+            player.manual_disconnect = False
+            return await self._acquire_voice(guild, player, channel)
+
+    async def ensure_voice(
+        self,
+        ctx: commands.Context,
+        player: MusicPlayer,
+    ) -> Optional[discord.VoiceChannel]:
+        """Pastikan bot terhubung ke voice channel pengguna."""
+        if ctx.guild is None:
+            await ctx.send("❌ Command musik hanya bisa dipakai di server.")
+            return None
+
+        if not ctx.author.voice or not ctx.author.voice.channel:
+            await ctx.send("❌ Anda harus berada di voice channel.")
+            return None
+
+        channel = ctx.author.voice.channel
+        permissions = channel.permissions_for(ctx.guild.me)
+        if not permissions.speak:
+            await ctx.send(
+                f"❌ Bot tidak punya izin **Speak** di **{channel.name}**."
+            )
+            return None
+
+        try:
+            await self._ensure_voice_client(ctx.guild, player, channel)
+        except asyncio.TimeoutError:
+            log.exception("Waktu habis join voice channel '%s'", channel.name)
+            await ctx.send(
+                "❌ Waktu habis saat menyambung ke voice channel. "
+                "Cek koneksi jaringan host lalu coba lagi."
+            )
+            return None
+        except discord.Forbidden:
+            log.exception("Izin ditolak saat join voice '%s'", channel.name)
+            await ctx.send(
+                f"❌ Bot tidak punya izin bergabung ke **{channel.name}**."
+            )
+            return None
+        except Exception as e:
+            log.exception("Gagal join voice channel '%s'", channel.name)
+            await ctx.send(f"❌ Gagal join voice channel: {str(e)[:100]}")
+            return None
+
+        return channel
+
+    async def _notify(
+        self,
+        target: Optional[discord.abc.Messageable],
+        content: str,
+    ) -> None:
+        """Kirim pesan status musik tanpa menggagalkan alur bila channel hilang."""
+        if target is None:
+            return
+        try:
+            await target.send(content)
+        except Exception:
+            log.debug("Gagal mengirim notifikasi musik", exc_info=True)
+
+    @commands.Cog.listener()
+    async def on_voice_state_update(
+        self,
+        member: discord.Member,
+        before: discord.VoiceState,
+        after: discord.VoiceState,
+    ) -> None:
+        """Catat perubahan voice bot dan tangani koneksi yang benar-benar putus."""
+        bot_user = self.client.user
+        if bot_user is None or member.id != bot_user.id:
+            return
+
+        guild = member.guild
+        if guild is None:
+            return
+
+        player = self.players.get(guild.id)
+        if player is None:
+            return
+
+        if after.channel is not None:
+            if before.channel is None:
+                log.info(
+                    "Bot masuk voice '%s' di guild %d",
+                    after.channel.name,
+                    guild.id,
+                )
+            elif before.channel.id != after.channel.id:
+                log.info(
+                    "Bot pindah voice '%s' -> '%s' di guild %d",
+                    before.channel.name,
+                    after.channel.name,
+                    guild.id,
+                )
+            return
+
+        if before.channel is None:
+            return
+
+        if player.manual_disconnect:
+            player.manual_disconnect = False
+            player.handle_disconnect()
+            log.info(
+                "Bot keluar dari voice '%s' di guild %d",
+                before.channel.name,
+                guild.id,
+            )
+            return
+
+        log.warning(
+            "Bot terputus dari voice '%s' di guild %d",
+            before.channel.name,
+            guild.id,
+        )
+        interrupted = player.handle_disconnect()
+        target = player.last_text_channel
+
+        if interrupted is None and not player.queue:
+            await self._notify(target, "⚠️ Koneksi voice terputus.")
+            return
+
+        await self._notify(
+            target,
+            "⚠️ Koneksi voice terputus. Mencoba memulihkan...",
+        )
+        player.cancel_reconnect()
+        player.reconnect_task = asyncio.create_task(
+            self._recover_voice(player, guild, before.channel)
+        )
+
+    async def _recover_voice(
+        self,
+        player: MusicPlayer,
+        guild: discord.Guild,
+        channel: discord.VoiceChannel,
+    ) -> None:
+        """Tunggu reconnect internal discord.py, lalu coba pulihkan sendiri."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + config.MUSIC_VOICE_RECOVERY_GRACE_SECONDS
+
+        while True:
+            voice = guild.voice_client
+            if voice is not None and voice.is_connected():
+                player.voice_client = voice
+                log.info(
+                    "discord.py memulihkan voice di guild %d",
+                    player.guild_id,
+                )
+                return
+            if voice is None or loop.time() >= deadline:
+                break
+            await asyncio.sleep(config.MUSIC_VOICE_RECOVERY_POLL_SECONDS)
+
+        target = player.last_text_channel
+        for attempt in range(1, config.MUSIC_VOICE_RECONNECT_ATTEMPTS + 1):
+            if not player.queue:
+                return
+            await asyncio.sleep(
+                config.MUSIC_VOICE_RECONNECT_BACKOFF_SECONDS * attempt
+            )
+            try:
+                await self._ensure_voice_client(guild, player, channel)
+            except Exception:
+                log.warning(
+                    "Percobaan reconnect voice %d/%d gagal",
+                    attempt,
+                    config.MUSIC_VOICE_RECONNECT_ATTEMPTS,
+                    exc_info=True,
+                )
+                continue
+
+            log.info(
+                "Voice tersambung kembali di guild %d", player.guild_id
+            )
+            await self._notify(target, "🔊 Koneksi voice tersambung kembali.")
+            if target is not None:
+                await self.play_next(player, target)
+            return
+
+        log.error(
+            "Gagal memulihkan voice di guild %d setelah %d percobaan",
+            player.guild_id,
+            config.MUSIC_VOICE_RECONNECT_ATTEMPTS,
+        )
+        await self._notify(
+            target,
+            "❌ Gagal memulihkan koneksi voice. "
+            "Gunakan `>play` atau `>join` untuk mencoba lagi.",
+        )
+
     async def play_next(
         self,
         player: MusicPlayer,
@@ -369,20 +753,25 @@ class Music(commands.Cog):
         track = player.queue.pop(0)
 
         if not player.voice_client or not player.voice_client.is_connected():
+            player.queue.insert(0, track)
             player.is_playing = False
-            await channel.send("❌ Bot terputus dari voice channel.")
+            player.is_paused = False
+            player.current = None
+            await channel.send(
+                "❌ Bot terputus dari voice channel. Lagu tetap di antrean."
+            )
             return
 
         token = player.next_playback_token()
         player.current = track
+        stderr_buffer = io.BytesIO()
 
         try:
             source = discord.FFmpegPCMAudio(
                 track.url,
-                before_options=(
-                    "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5"
-                ),
+                before_options=self.ffmpeg_before_options(track),
                 options="-vn",
+                stderr=stderr_buffer,
             )
             source = discord.PCMVolumeTransformer(
                 source,
@@ -393,7 +782,18 @@ class Music(commands.Cog):
 
             def after_play(error: Optional[Exception]) -> None:
                 if error:
-                    log.error("Playback error: %s", error)
+                    stderr_text = stderr_buffer.getvalue().decode(
+                        errors="replace"
+                    ).strip()
+                    log.error(
+                        "Playback error di guild %d untuk '%s': %s%s",
+                        player.guild_id,
+                        track.title,
+                        error,
+                        f" | ffmpeg: {stderr_text[-500:]}"
+                        if stderr_text
+                        else "",
+                    )
                 try:
                     asyncio.run_coroutine_threadsafe(
                         self._on_track_finished(player, token, channel),
@@ -403,6 +803,17 @@ class Music(commands.Cog):
                     log.debug("Event loop sudah berhenti; abaikan callback playback")
 
             player.voice_client.play(source, after=after_play)
+            connection = getattr(player.voice_client, "_connection", None)
+            log.info(
+                "Memutar '%s' di guild %d (channel=%s, dave=%s, "
+                "can_encrypt=%s, is_playing=%s)",
+                track.title,
+                player.guild_id,
+                getattr(player.voice_client.channel, "name", "?"),
+                getattr(connection, "dave_protocol_version", "?"),
+                getattr(connection, "can_encrypt", "?"),
+                player.voice_client.is_playing(),
+            )
             embed = discord.Embed(
                 title="▶️ Sekarang diputar",
                 description=f"[{track.title}]({track.url})",
@@ -426,6 +837,7 @@ class Music(commands.Cog):
             player.is_playing = False
             player.current = None
             await self.play_next(player, channel)
+
 
     async def _on_track_finished(
         self,
@@ -469,13 +881,13 @@ class Music(commands.Cog):
 
         await ctx.defer()
         player = self.get_player(ctx.guild)
+        player.last_text_channel = ctx.channel
+        player.manual_disconnect = False
 
-        if not player.voice_client or not player.voice_client.is_connected():
-            try:
-                player.voice_client = await ctx.author.voice.channel.connect()
-            except Exception as e:
-                await ctx.send(f"❌ Gagal join voice channel: {str(e)[:100]}")
-                return
+        if await self.ensure_voice(ctx, player) is None:
+            return
+
+        player.refresh_state()
 
         track = await self.resolve_track(music_query)
         if not track:
@@ -517,9 +929,32 @@ class Music(commands.Cog):
 
         await self.play_next(player, ctx.channel)
 
+    @commands.command(help="Bot bergabung ke voice channel Anda")
+    async def join(self, ctx: commands.Context) -> None:
+        if ctx.guild is None:
+            await ctx.send("❌ Command musik hanya bisa dipakai di server.")
+            return
+        player = self.get_player(ctx.guild)
+        player.last_text_channel = ctx.channel
+        player.refresh_state()
+        before = player.voice_client
+        channel = await self.ensure_voice(ctx, player)
+        if channel is None:
+            return
+
+        if before and before is player.voice_client:
+            if before.channel.id == channel.id:
+                await ctx.send(f"✅ Bot sudah berada di **{channel.name}**.")
+            else:
+                await ctx.send(f"🔊 Bot pindah ke **{channel.name}**.")
+            return
+
+        await ctx.send(f"🔊 Bot bergabung ke **{channel.name}**.")
+
     @commands.command(help="Jeda lagu yang sedang diputar")
     async def pause(self, ctx: commands.Context) -> None:
         player = self.get_player(ctx.guild)
+        player.refresh_state()
         if not player.voice_client or not player.is_playing or player.is_paused:
             await ctx.send("❌ Tidak ada lagu yang sedang diputar.")
             return
@@ -530,6 +965,7 @@ class Music(commands.Cog):
     @commands.command(help="Lanjutkan lagu yang dijeda")
     async def resume(self, ctx: commands.Context) -> None:
         player = self.get_player(ctx.guild)
+        player.refresh_state()
         if not player.voice_client or not player.is_paused:
             await ctx.send("❌ Tidak ada lagu yang dijeda.")
             return
@@ -540,7 +976,8 @@ class Music(commands.Cog):
     @commands.command(help="Lewati ke lagu berikutnya")
     async def skip(self, ctx: commands.Context) -> None:
         player = self.get_player(ctx.guild)
-        if not (player.is_playing or player.is_paused):
+        player.refresh_state()
+        if not (player.is_playing or player.is_paused or player.current):
             await ctx.send("❌ Tidak ada lagu yang diputar.")
             return
 
@@ -556,6 +993,7 @@ class Music(commands.Cog):
     @commands.command(help="Hentikan musik dan hapus antrean")
     async def stop(self, ctx: commands.Context) -> None:
         player = self.get_player(ctx.guild)
+        player.refresh_state()
         if not (player.is_playing or player.is_paused or player.current):
             await ctx.send("❌ Tidak ada lagu yang diputar.")
             return
@@ -573,6 +1011,7 @@ class Music(commands.Cog):
     @commands.command(help="Lihat lagu yang sedang diputar")
     async def np(self, ctx: commands.Context) -> None:
         player = self.get_player(ctx.guild)
+        player.refresh_state()
         if not player.current:
             await ctx.send("❌ Tidak ada lagu yang diputar.")
             return
@@ -594,6 +1033,7 @@ class Music(commands.Cog):
     @commands.command(help="Lihat antrean lagu")
     async def queue(self, ctx: commands.Context) -> None:
         player = self.get_player(ctx.guild)
+        player.refresh_state()
         if not player.queue:
             await ctx.send(
                 "❌ Antrean kosong."
@@ -634,7 +1074,8 @@ class Music(commands.Cog):
     @commands.command(help="Bot keluar dari voice channel")
     async def leave(self, ctx: commands.Context) -> None:
         player = self.get_player(ctx.guild)
-        if not player.voice_client or not player.voice_client.is_connected():
+        player.refresh_state()
+        if not player.voice_client:
             await ctx.send("❌ Bot tidak ada di voice channel.")
             return
         await player.disconnect()
