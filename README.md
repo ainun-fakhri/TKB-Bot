@@ -16,7 +16,7 @@ Prefix default: `>`
 | `>sholat` | Jadwal sholat; pilih provinsi lalu kabupaten/kota lewat dropdown |
 | `>nh` | Link nhentai acak (hanya channel NSFW) |
 | `>nrp` | Daftar NRP dan nama mahasiswa |
-| `>play <judul/link>` (`>p`) | Putar lagu dari judul, link YouTube, atau link Spotify |
+| `>play <judul/link/playlist>` (`>p`) | Putar lagu dari judul, link YouTube, link Spotify, atau playlist YouTube/Spotify |
 | `>join` | Bot bergabung ke voice channel Anda |
 | `>pause` | Jeda lagu |
 | `>resume` | Lanjutkan lagu |
@@ -130,7 +130,7 @@ memastikan jumlah provinsi/kota dan ID tetap valid.
 
 ### Penggunaan
 
-`>play` memutar lagu dari judul, link YouTube, atau link Spotify. Pengguna dan bot
+`>play` memutar lagu dari judul, link YouTube, link Spotify, atau playlist YouTube/Spotify. Pengguna dan bot
 harus berada di voice channel yang sama. Bot memerlukan permission **Connect** dan
 **Speak** di voice channel tersebut. Daftar command lengkap ada di tabel Command
 di atas.
@@ -139,17 +139,28 @@ di atas.
 >play Semua tentang kita
 >play https://www.youtube.com/watch?v=...
 >play https://open.spotify.com/track/...
+>play https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf
+>play https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M
 ```
+
+### Playlist
+
+`>play` mendukung YouTube playlist dan Spotify playlist. Bot akan mengunduh semua track dari playlist,
+skip track yang tidak tersedia atau terlalu panjang (>10 menit), dan tambahkan ke antrean hingga penuh (50 track max).
+
+**Perilaku:**
+- Track unavailable di-skip otomatis (tidak menghentikan ekstraksi)
+- Track >10 menit di-skip
+- Jika antrean penuh, ekstraksi berhenti (track sisa tidak ditambah)
+- Pesan ringkas menampilkan berapa track ditambah vs di-skip
 
 ### Urutan sumber dan batasan
 
-1. YouTube (`ytsearch`) untuk judul/link YouTube.
-2. Untuk link Spotify: metadata Spotify dipakai sebagai kata kunci, lalu YouTube
-   (`ytsearch`) dicoba lebih dulu.
-3. Jika YouTube gagal: metadata Spotify Web API (atau oEmbed bila credential kosong)
-   → SoundCloud (`scsearch`).
-4. Jika masih gagal: SoundCloud langsung dengan query asli.
-5. Jika semua gagal: pesan error ramah ke user.
+1. **Playlist YouTube**: ekstrak semua track, skip unavailable dan >10 menit
+2. **Playlist Spotify**: ekstrak metadata, resolve ke YouTube/SoundCloud
+3. **Single track YouTube**: langsung stream via yt-dlp
+4. **Single track Spotify**: metadata Spotify → YouTube (`ytsearch`) dicoba lebih dulu
+5. **Judul/search**: YouTube (`ytsearch`) → SoundCloud (`scsearch`)
 
 | Item | Nilai |
 |---|---|

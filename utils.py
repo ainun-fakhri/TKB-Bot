@@ -423,13 +423,22 @@ YOUTUBE_URL_PATTERN = re.compile(
     r"(?:youtube\.com/(?:watch\?|shorts/|live/)|youtu\.be/)\S+",
     re.IGNORECASE,
 )
+YOUTUBE_PLAYLIST_URL_PATTERN = re.compile(
+    r"^(?:https?://)?(?:www\.|m\.|music\.)?youtube\.com/playlist\?list=([-a-zA-Z0-9_]+)",
+    re.IGNORECASE,
+)
 SPOTIFY_TRACK_URL_PATTERN = re.compile(
     r"^(?:https?://)?(?:open\.)?spotify\.com/(?:intl-[a-z-]+/)?track/"
     r"([A-Za-z0-9]{22})(?:[?#]\S*)?$",
     re.IGNORECASE,
 )
+SPOTIFY_PLAYLIST_URL_PATTERN = re.compile(
+    r"^(?:https?://)?(?:open\.)?spotify\.com/(?:intl-[a-z-]+/)?playlist/"
+    r"([A-Za-z0-9]{22})(?:[?#]\S*)?$",
+    re.IGNORECASE,
+)
 
-MusicQueryKind = Literal["youtube", "spotify", "search"]
+MusicQueryKind = Literal["youtube", "youtube_playlist", "spotify", "spotify_playlist", "search"]
 
 
 @dataclass(frozen=True)
@@ -439,6 +448,7 @@ class MusicQuery:
     kind: MusicQueryKind
     value: str
     track_id: str = ""
+    playlist_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -462,6 +472,16 @@ def classify_music_query(query: str) -> MusicQuery:
     if not value:
         raise ValueError("kata kunci musik tidak boleh kosong")
 
+    # Cek Spotify playlist dulu (lebih spesifik)
+    spotify_playlist_match = SPOTIFY_PLAYLIST_URL_PATTERN.fullmatch(value)
+    if spotify_playlist_match:
+        return MusicQuery(
+            kind="spotify_playlist",
+            value=value,
+            playlist_id=spotify_playlist_match.group(1),
+        )
+
+    # Cek Spotify track
     spotify_match = SPOTIFY_TRACK_URL_PATTERN.fullmatch(value)
     if spotify_match:
         return MusicQuery(
@@ -470,6 +490,16 @@ def classify_music_query(query: str) -> MusicQuery:
             track_id=spotify_match.group(1),
         )
 
+    # Cek YouTube playlist
+    youtube_playlist_match = YOUTUBE_PLAYLIST_URL_PATTERN.match(value)
+    if youtube_playlist_match:
+        return MusicQuery(
+            kind="youtube_playlist",
+            value=value,
+            playlist_id=youtube_playlist_match.group(1),
+        )
+
+    # Cek YouTube track
     if YOUTUBE_URL_PATTERN.match(value):
         return MusicQuery(kind="youtube", value=value)
 

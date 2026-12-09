@@ -317,17 +317,38 @@ Queue pagination dengan 4 tombol (⏪◀️▶️⏩), format plain text tanpa b
 Command >remove untuk hapus lagu dari antrean berdasarkan nomor (1-indexed).
 Test semua fitur dan validation edge case queue position.
 
+**Update 2026-12-09 (Tahap 6 — Playlist YouTube & Spotify)**: Support playlist di branch main.
+Input `>play` sekarang deteksi playlist URL (YouTube dan Spotify) secara terpisah dari single track.
+YouTube playlist: ekstrak via yt-dlp dengan `ignoreerrors: True` (skip unavailable video).
+Spotify playlist: ekstrak metadata via Web API, resolve setiap track ke YouTube/SoundCloud.
+Semua track skip jika >10 menit atau unavailable. Queue auto-stop saat penuh 50 track.
+Retry ekstrak 2x untuk handle transient error (network, transient 429, etc).
+Test coverage di test_music.py untuk klasifikasi playlist URL, ekstraksi, dan edge case.
+
 #### Rincian fitur musik
 
-Input: `>play <judul lagu | link YouTube | link Spotify>`
+Input: `>play <judul lagu | link YouTube | link Spotify | playlist YouTube | playlist Spotify>`
 
-Urutan sumber:
+Deteksi input:
+- **YouTube playlist**: URL dengan `youtube.com/playlist?list=...`
+- **Spotify playlist**: URL dengan `open.spotify.com/playlist/...`
+- **YouTube single**: URL dengan `youtube.com/watch?v=...` atau `youtu.be/...`
+- **Spotify track**: URL dengan `open.spotify.com/track/...`
+- **Search**: teks biasa
+
+Urutan sumber (single track):
 1. YouTube (`ytsearch`) → stream `yt-dlp`
 2. Jika YouTube gagal dan input link Spotify: metadata Spotify Web API (atau oEmbed
    bila credential kosong) → SoundCloud (`scsearch`) dengan judul (dan artis bila
    tersedia)
 3. Jika masih gagal: SoundCloud langsung (`scsearch`) dengan query asli
 4. Jika semua gagal: error fallback
+
+Playlist handling:
+- **YouTube playlist**: `yt-dlp` dengan `ignoreerrors: True` (skip unavailable), skip >10 menit, retry 2x
+- **Spotify playlist**: Web API ekstrak metadata, resolve ke YouTube/SC per track, skip unavailable, retry 2x
+- Queue penuh (50 track): ekstraksi berhenti, sisa track tidak ditambah
+- Pesan summary: berapa track ditambah vs di-skip
 
 | Item | Detail |
 |---|---|
