@@ -317,12 +317,23 @@ Queue pagination dengan 4 tombol (⏪◀️▶️⏩), format plain text tanpa b
 Command >remove untuk hapus lagu dari antrean berdasarkan nomor (1-indexed).
 Test semua fitur dan validation edge case queue position.
 
-**Update 2026-12-09 (Tahap 6 — Playlist YouTube & Spotify)**: Support playlist di branch main.
+**Update 2026-12-09 (Tahap 6 — Playlist YouTube & Spotify, perbaikan timeout)**: Support playlist di branch main.
 Input `>play` sekarang deteksi playlist URL (YouTube dan Spotify) secara terpisah dari single track.
-YouTube playlist: ekstrak via yt-dlp dengan `ignoreerrors: True` (skip unavailable video).
-Spotify playlist: ekstrak metadata via Web API, resolve setiap track ke YouTube/SoundCloud.
+
+**YouTube playlist**:
+- Extract daftar video ID dari playlist (timeout 20 detik)
+- Extract setiap video **individual** dengan timeout 60 detik per video (lebih granular dari per-playlist)
+- Track unavailable otomatis di-skip, ekstraksi terus lanjut
+- Track >10 menit di-skip
+- Ini mengatasi masalah timeout saat banyak unavailable video di playlist besar
+
+**Spotify playlist**:
+- Ekstrak metadata via Web API, resolve setiap track ke YouTube/SoundCloud individual
+- Track unavailable di-skip otomatis
+- Track >10 menit di-skip
+- Jika antrean penuh, ekstraksi berhenti
+
 Semua track skip jika >10 menit atau unavailable. Queue auto-stop saat penuh 50 track.
-Retry ekstrak 2x untuk handle transient error (network, transient 429, etc).
 Test coverage di test_music.py untuk klasifikasi playlist URL, ekstraksi, dan edge case.
 
 #### Rincian fitur musik

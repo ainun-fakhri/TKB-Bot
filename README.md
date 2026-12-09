@@ -148,11 +148,21 @@ di atas.
 `>play` mendukung YouTube playlist dan Spotify playlist. Bot akan mengunduh semua track dari playlist,
 skip track yang tidak tersedia atau terlalu panjang (>10 menit), dan tambahkan ke antrean hingga penuh (50 track max).
 
-**Perilaku:**
-- Track unavailable di-skip otomatis (tidak menghentikan ekstraksi)
+**Perilaku playlist YouTube:**
+- Ambil daftar video ID dari playlist (timeout 20 detik)
+- Extract setiap video **individual** (timeout 60 detik per video)
+- Track unavailable di-skip otomatis (tidak menghentikan ekstraksi playlist)
 - Track >10 menit di-skip
 - Jika antrean penuh, ekstraksi berhenti (track sisa tidak ditambah)
 - Pesan ringkas menampilkan berapa track ditambah vs di-skip
+
+**Perilaku playlist Spotify:**
+- Extract metadata semua track dari playlist (pagination via Web API)
+- Resolve setiap track ke YouTube/SoundCloud individual
+- Track unavailable di-skip otomatis
+- Track >10 menit di-skip
+- Jika antrean penuh, ekstraksi berhenti
+- Pesan ringkas menampilkan berapa track di-resolve vs di-skip
 
 ### Urutan sumber dan batasan
 

@@ -298,87 +298,83 @@ class Music(commands.Cog):
     async def extract_youtube_playlist(self, playlist_id: str) -> list[Track]:
         """Ekstrak track dari YouTube playlist via yt-dlp.
         
-        Skip track >10 menit, skip unavailable, lanjut ekstrak.
+        1. Ambil list video ID dari playlist (timeout global)
+        2. Extract setiap video ID individual dengan timeout per-video
+        3. Skip track >10 menit, skip unavailable, lanjut ekstrak.
         """
-        options = {
+        playlist_url = f"https://www.youtube.com/playlist?list={playlist_id}"
+        
+        # Step 1: Ambil list video ID dari playlist
+        options_list = {
             **YDL_BASE_OPTIONS,
             "noplaylist": False,
-            "ignoreerrors": True,  # Skip unavailable videos, lanjut ekstrak
+            "ignoreerrors": True,
+            "quiet": True,
+            "no_warnings": True,
+            "extract_flat": "in_playlist",  # Hanya ambil ID, jangan extract full info
             "js_runtimes": self.ydl_js_runtimes(),
         }
-        playlist_url = f"https://www.youtube.com/playlist?list={playlist_id}"
         
         try:
             info = await asyncio.wait_for(
                 asyncio.to_thread(
-                    YoutubeDL(options).extract_info,
+                    YoutubeDL(options_list).extract_info,
                     playlist_url,
                     download=False,
                 ),
-                timeout=config.MUSIC_EXTRACT_TIMEOUT_SECONDS,
+                timeout=20,  # Cepat, hanya metadata ringan
             )
-        except (DownloadError, asyncio.TimeoutError):
-            log.warning("Gagal ekstrak playlist YouTube: %s", playlist_id)
+        except (DownloadError, asyncio.TimeoutError) as e:
+            log.warning("Gagal ambil list video dari playlist YouTube: %s - %s", playlist_id, type(e).__name__)
             return []
-        except Exception:
-            log.exception("Error tak terduga saat ekstrak playlist YouTube: %s", playlist_id)
+        except Exception as e:
+            log.warning("Exception saat ambil list video YouTube: %s - %s: %s", playlist_id, type(e).__name__, str(e)[:200])
             return []
 
         if not isinstance(info, dict):
+            log.debug("extract_youtube_playlist: info bukan dict, type=%s", type(info).__name__)
             return []
 
         entries = info.get("entries")
         if not isinstance(entries, list):
+            log.debug("extract_youtube_playlist: entries bukan list")
             return []
 
+        log.debug("extract_youtube_playlist: dapat %d video ID dari playlist", len(entries))
+
+        # Step 2: Extract setiap video ID individual
         tracks: list[Track] = []
-        for entry in entries:
+        for idx, entry in enumerate(entries, 1):
             if not isinstance(entry, dict):
                 continue
 
-            # Skip track yang terlalu panjang (>10 menit)
-            try:
-                duration = int(entry.get("duration") or 0)
-            except (TypeError, ValueError):
-                duration = 0
-
-            if duration > config.MUSIC_MAX_TRACK_SECONDS:
-                log.debug(
-                    "Skip YouTube track terlalu panjang: %s (%d detik)",
-                    entry.get("title", "Unknown"),
-                    duration,
-                )
+            video_id = entry.get("id")
+            if not isinstance(video_id, str):
                 continue
 
-            stream_url = entry.get("url")
-            if not isinstance(stream_url, str) or not stream_url:
+            # Extract individual video
+            track = await self.extract_youtube(f"https://www.youtube.com/watch?v={video_id}")
+            if track:
+                tracks.append(track)
                 log.debug(
-                    "Skip YouTube track unavailable (no URL): %s",
-                    entry.get("title", "Unknown"),
+                    "extract_youtube_playlist: video %d/%d berhasil: %s",
+                    idx,
+                    len(entries),
+                    track.title,
                 )
-                continue
+            else:
+                log.debug(
+                    "extract_youtube_playlist: video %d/%d gagal (unavailable/timeout): %s",
+                    idx,
+                    len(entries),
+                    video_id,
+                )
 
-            raw_headers = entry.get("http_headers")
-            http_headers = (
-                {
-                    str(key): str(value)
-                    for key, value in raw_headers.items()
-                    if isinstance(key, str) and isinstance(value, str)
-                }
-                if isinstance(raw_headers, dict)
-                else {}
-            )
-
-            track = Track(
-                title=str(entry.get("title") or "Unknown"),
-                url=stream_url,
-                duration_seconds=duration,
-                uploader=str(entry.get("uploader") or "YouTube"),
-                thumbnail=str(entry.get("thumbnail") or ""),
-                http_headers=http_headers,
-            )
-            tracks.append(track)
-
+        log.info(
+            "extract_youtube_playlist: %d dari %d video berhasil di-extract",
+            len(tracks),
+            len(entries),
+        )
         return tracks
 
     async def extract_soundcloud(self, query: str) -> Optional[Track]:
