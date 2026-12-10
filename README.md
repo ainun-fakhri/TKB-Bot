@@ -31,7 +31,7 @@ Prefix default: `>`
 
 Hanya `>nrp` yang aktif di `cogs/productive.py`; command akademik lainnya masih dinonaktifkan (dikomentari).
 
-**Musik (Tahap 3)**: `>play`, `>join`, `pause`, `resume`, `skip`, `stop`, `queue`, `np`, `volume`, `leave`, `shuffle` sudah aktif.
+**Fitur musik**: `>play`, `>join`, `>pause`, `>resume`, `>skip`, `>stop`, `>queue`, `>np`, `>volume`, `>leave`, `>remove`, dan `>shuffle` sudah aktif.
 Putar lagu dari judul, link YouTube, atau link Spotify. Jika YouTube gagal, bot memakai
 metadata Spotify untuk mencari di SoundCloud, lalu fallback langsung ke SoundCloud.
 
@@ -133,8 +133,9 @@ memastikan jumlah provinsi/kota dan ID tetap valid.
 
 `>play` memutar lagu dari judul, link YouTube, link Spotify, atau playlist YouTube/Spotify. Pengguna dan bot
 harus berada di voice channel yang sama. Bot memerlukan permission **Connect** dan
-**Speak** di voice channel tersebut. Daftar command lengkap ada di tabel Command
-di atas.
+**Speak** di voice channel tersebut. Command kontrol seperti `>leave` hanya bisa
+dipakai oleh pengguna yang berada di voice channel yang sama dengan bot. Daftar
+command lengkap ada di tabel Command di atas.
 
 ```text
 >play Semua tentang kita
@@ -177,8 +178,9 @@ skip track yang tidak tersedia atau terlalu panjang (>10 menit), dan tambahkan k
 |---|---|
 | Antrean per guild | 50 track |
 | Durasi maksimum | 10 menit (durasi tidak diketahui tetap dicoba) |
-| Volume default | 50 |
+| Volume default | 100 |
 | Idle disconnect | 5 menit setelah antrean habis |
+| Empty channel disconnect | 3 menit setelah tidak ada pengguna selain bot |
 | Pemutar | satu `MusicPlayer` per guild |
 
 Credential Spotify opsional. Dengan credential, metadata memakai Web API (judul,
@@ -254,6 +256,7 @@ biasanya `Requested format is not available` atau `No suitable extractor`.
 | Bot join, embed lagu muncul, tetapi semua orang tidak mendengar apa pun | Kombinasi `discord.py 2.7.1` + `davey 0.2.x`: DAVE (E2EE) tidak pernah siap sehingga audio dibuang client Discord. Cek log `Memutar ... dave=1` lalu status `can_encrypt`; bila `False` terus | Pin `davey>=0.1.7,<0.2.0` di `pyproject.toml` (sudah dipin di repo). Jalankan `poetry lock` + `poetry install` lalu restart bot. Lepas pin setelah discord.py mendukung davey 0.2 (Rapptz/discord.py#10548) |
 | `Error: ffmpeg not found` di log | Sama seperti di atas | Install `ffmpeg` dan pastikan service memakai `PATH` yang benar |
 | Bot keluar sendiri setelah lagu selesai | Idle disconnect 5 menit | Normal; tambah lagu sebelum waktu habis |
+| Bot keluar sendiri padahal belum 5 menit | Tidak ada pengguna lain di voice channel selama 3 menit | Normal; bot disconnect otomatis dari channel kosong. `>join` lagi untuk kembali |
 | `Antrean penuh (50 track)` | Batas antrean | Tunggu, `>skip`, atau `>stop` |
 | Spotify `401`/`403`/`429` | Credential salah, kedaluwarsa, atau rate limit | Perbaiki credential di `.env`; tanpa credential bot tetap memakai oEmbed |
 | Metadata Spotify tanpa artis | oEmbed hanya menyertakan judul | Isi `SPOTIFY_CLIENT_ID`/`SPOTIFY_CLIENT_SECRET` untuk metadata lengkap |

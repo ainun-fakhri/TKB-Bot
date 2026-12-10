@@ -242,7 +242,8 @@ Aturan:
 - Spotify Web API hanya dipakai bila `SPOTIFY_CLIENT_ID` dan `SPOTIFY_CLIENT_SECRET`
   diisi. Tanpa credential, metadata memakai oEmbed yang tidak menyertakan nama artis.
 - Bot memakai satu `MusicPlayer` per guild; idle disconnect berjalan 5 menit setelah
-  antrean habis. Pemutaran butuh `ffmpeg` di `PATH`.
+  antrean habis, dan bot keluar setelah 3 menit bila voice channel hanya berisi bot.
+  Pemutaran butuh `ffmpeg` di `PATH`.
 - `discord.py[voice]` sudah menarik PyNaCl dan davey; warning keduanya muncul bila
   dependency voice belum ter-install dengan benar (jalankan `poetry install`).
 - `davey` DIPIN ke `>=0.1.7,<0.2.0`. discord.py 2.7.1 belum memanggil
@@ -252,9 +253,10 @@ Aturan:
 - `yt-dlp` memberi warning "No supported JavaScript runtime" karena Deno tidak
   terpasang; ekstraksi YouTube masih berjalan, tapi install Deno bila format
   mulai hilang.
-- Bug musik yang masih terbuka (race `>join`/`>play`, voice putus di tengah
-  lagu, state player basi) beserta rencana perbaikannya dicatat di `BUGS.md`.
-  Baca file itu sebelum mengubah logika voice.
+- Bug musik lama (race `>join`/`>play`, disconnect di tengah lagu, state player
+  basi, JS runtime) sudah diperbaiki dan tercakup test; tidak ada dokumen bug
+  terpisah di repo. Jaga regresi lewat `tests/test_music.py` sebelum mengubah
+  logika voice.
 - `poetry check` masih menghasilkan warning deprecation format `[tool.poetry]`.
 - Belum ada lint, pre-commit, atau CI; remote Git sudah terpasang.
 - Jika login gagal dengan `LoginFailure: Improper token has been passed.` atau
@@ -336,6 +338,13 @@ Input `>play` sekarang deteksi playlist URL (YouTube dan Spotify) secara terpisa
 Semua track skip jika >10 menit atau unavailable. Queue auto-stop saat penuh 50 track.
 Test coverage di test_music.py untuk klasifikasi playlist URL, ekstraksi, dan edge case.
 
+**Update 2026-12-10 (perbaikan kontrol voice)**:
+- `>leave` hanya bisa dipakai pengguna yang berada di voice channel yang sama dengan bot.
+- Bot disconnect otomatis 3 menit setelah voice channel hanya berisi bot.
+- Idle disconnect 5 menit kini dijadwalkan juga setelah `>join` atau `>play` yang
+  gagal memutar lagu, sehingga bot tidak tertinggal selamanya di voice channel.
+- Test regresi baru di `tests/test_music.py` untuk leave, channel kosong, dan idle disconnect.
+
 #### Rincian fitur musik
 
 Input: `>play <judul lagu | link YouTube | link Spotify | playlist YouTube | playlist Spotify>`
@@ -363,14 +372,14 @@ Playlist handling:
 
 | Item | Detail |
 |---|---|
-| Command | `>play` (`>p`), `>join`, `>pause`, `>resume`, `>skip`, `>stop`, `>queue` (`>q`), `>np`, `>volume` (`>vol`), `>leave` |
+| Command | `>play` (`>p`), `>join`, `>pause`, `>resume`, `>skip`, `>stop`, `>queue` (`>q`), `>np`, `>volume` (`>vol`), `>leave`, `>remove`, `>shuffle` |
 | Env | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` (opsional; metadata jatuh ke oEmbed jika kosong) |
-| Config | `MUSIC_MAX_QUEUE=50`, `MUSIC_MAX_TRACK_SECONDS=600`, `MUSIC_IDLE_DISCONNECT_SECONDS=300`, `MUSIC_EXTRACT_TIMEOUT_SECONDS=30`, `MUSIC_DEFAULT_VOLUME=50`, endpoint Spotify |
+| Config | `MUSIC_MAX_QUEUE=50`, `MUSIC_MAX_TRACK_SECONDS=600`, `MUSIC_IDLE_DISCONNECT_SECONDS=300`, `MUSIC_EMPTY_CHANNEL_DISCONNECT_SECONDS=180`, `MUSIC_EXTRACT_TIMEOUT_SECONDS=120`, `MUSIC_DEFAULT_VOLUME=100`, endpoint Spotify |
 | Dependensi | `discord.py[voice]` (PyNaCl, davey), `yt-dlp >= 2026.12.6` |
 | Prasyarat host | `ffmpeg` |
 | Cog | `cogs/music.py` dengan class `Music` dan `MusicPlayer` per guild |
 | Akses | semua member yang di voice channel yang sama |
-| Test | klasifikasi input, urutan fallback, parsing oEmbed/Web API, antrean, durasi |
+| Test | klasifikasi input, urutan fallback, parsing oEmbed/Web API, antrean, durasi, leave, idle/empty disconnect |
 | Docs | README (musik, permission voice, runbook update `yt-dlp`, troubleshooting), AGENTS, `scripts/check_music.py` |
 | Tahap 1 | ✅ fondasi voice + YouTube + antrean (commit 0f4a452) |
 | Tahap 2 | ✅ fallback Spotify → SoundCloud, hardening, test |
