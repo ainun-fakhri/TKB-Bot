@@ -65,6 +65,7 @@ class MusicPlayer:
     is_paused: bool = False
     volume: int = config.MUSIC_DEFAULT_VOLUME
     idle_task: Optional[asyncio.Task] = None
+    empty_task: Optional[asyncio.Task] = None
     reconnect_task: Optional[asyncio.Task] = None
     playback_token: int = 0
     manual_disconnect: bool = False
@@ -102,6 +103,7 @@ class MusicPlayer:
         self.manual_disconnect = True
         self.next_playback_token()
         self.cancel_idle_disconnect()
+        self.cancel_empty_disconnect()
         self.cancel_reconnect()
         voice = self.voice_client
         if voice and voice.is_connected():
@@ -138,6 +140,7 @@ class MusicPlayer:
         Kembalikan track yang terhenti, atau `None`.
         """
         self.cancel_idle_disconnect()
+        self.cancel_empty_disconnect()
         self.cancel_reconnect()
         self.next_playback_token()
         interrupted = self.current
@@ -161,11 +164,36 @@ class MusicPlayer:
             self.idle_task.cancel()
         self.idle_task = None
 
+    def cancel_empty_disconnect(self) -> None:
+        """Batalkan jadwal disconnect karena channel hanya berisi bot."""
+        if self.empty_task and not self.empty_task.done():
+            self.empty_task.cancel()
+        self.empty_task = None
+
     def schedule_idle_disconnect(self) -> None:
         """Jadwalkan disconnect otomatis jika tidak ada yang bermain."""
         self.cancel_idle_disconnect()
         self.idle_task = asyncio.create_task(
             self._idle_disconnect_countdown()
+        )
+
+    def schedule_idle_disconnect_if_idle(self) -> None:
+        """Jadwalkan idle disconnect bila terhubung tanpa lagu/antrean."""
+        if (
+            self.voice_client is not None
+            and self.voice_client.is_connected()
+            and not self.is_playing
+            and not self.is_paused
+            and self.current is None
+            and not self.queue
+        ):
+            self.schedule_idle_disconnect()
+
+    def schedule_empty_disconnect(self, channel_id: int) -> None:
+        """Jadwalkan disconnect bila tidak ada human di voice channel bot."""
+        self.cancel_empty_disconnect()
+        self.empty_task = asyncio.create_task(
+            self._empty_disconnect_countdown(channel_id)
         )
 
     async def _idle_disconnect_countdown(self) -> None:
@@ -181,7 +209,29 @@ class MusicPlayer:
                     self.guild_id,
                     config.MUSIC_IDLE_DISCONNECT_SECONDS,
                 )
+                self.idle_task = None
                 await self.disconnect()
+        except asyncio.CancelledError:
+            pass
+
+    async def _empty_disconnect_countdown(self, channel_id: int) -> None:
+        try:
+            await asyncio.sleep(config.MUSIC_EMPTY_CHANNEL_DISCONNECT_SECONDS)
+            voice = self.voice_client
+            if voice is None or not voice.is_connected():
+                return
+            channel = voice.channel
+            if channel is None or channel.id != channel_id:
+                return
+            if Music._has_human_members(channel):
+                return
+            log.info(
+                "Disconnect guild %d: voice channel '%s' hanya berisi bot",
+                self.guild_id,
+                getattr(channel, "name", channel_id),
+            )
+            self.empty_task = None
+            await self.disconnect()
         except asyncio.CancelledError:
             pass
 
@@ -792,6 +842,12 @@ class Music(commands.Cog):
 
         return channel
 
+    @staticmethod
+    def _has_human_members(channel: discord.VoiceChannel) -> bool:
+        """True bila channel berisi minimal satu member non-bot."""
+        members = getattr(channel, "members", [])
+        return any(not getattr(member, "bot", False) for member in members)
+
     async def _notify(
         self,
         target: Optional[discord.abc.Messageable],
@@ -814,7 +870,7 @@ class Music(commands.Cog):
     ) -> None:
         """Catat perubahan voice bot dan tangani koneksi yang benar-benar putus."""
         bot_user = self.client.user
-        if bot_user is None or member.id != bot_user.id:
+        if bot_user is None:
             return
 
         guild = member.guild
@@ -823,6 +879,10 @@ class Music(commands.Cog):
 
         player = self.players.get(guild.id)
         if player is None:
+            return
+
+        if member.id != bot_user.id:
+            await self._handle_member_voice_update(player, member, before, after)
             return
 
         if after.channel is not None:
@@ -839,6 +899,10 @@ class Music(commands.Cog):
                     after.channel.name,
                     guild.id,
                 )
+            if self._has_human_members(after.channel):
+                player.cancel_empty_disconnect()
+            else:
+                player.schedule_empty_disconnect(after.channel.id)
             return
 
         if before.channel is None:
@@ -874,6 +938,36 @@ class Music(commands.Cog):
         player.reconnect_task = asyncio.create_task(
             self._recover_voice(player, guild, before.channel)
         )
+
+    async def _handle_member_voice_update(
+        self,
+        player: MusicPlayer,
+        member: discord.Member,
+        before: discord.VoiceState,
+        after: discord.VoiceState,
+    ) -> None:
+        """Atur timer kosong saat human masuk/keluar channel bot."""
+        voice = player.voice_client
+        if voice is None or not voice.is_connected():
+            return
+        bot_channel = voice.channel
+        if bot_channel is None:
+            return
+
+        if not getattr(member, "bot", False):
+            if (
+                after.channel is not None
+                and after.channel.id == bot_channel.id
+            ):
+                player.cancel_empty_disconnect()
+                return
+
+        if (
+            before.channel is not None
+            and before.channel.id == bot_channel.id
+            and not self._has_human_members(bot_channel)
+        ):
+            player.schedule_empty_disconnect(bot_channel.id)
 
     async def _recover_voice(
         self,
@@ -1087,55 +1181,63 @@ class Music(commands.Cog):
             return
 
         player.refresh_state()
-
-        # Handle playlist
-        if music_query.kind == "youtube_playlist":
-            await self._play_youtube_playlist(ctx, player, music_query.playlist_id)
-            return
-        elif music_query.kind == "spotify_playlist":
-            await self._play_spotify_playlist(ctx, player, music_query.playlist_id)
-            return
-
-        # Handle single track
-        track = await self.resolve_track(music_query)
-        if not track:
-            await ctx.send(
-                f"❌ Lagu **{query[:50]}** tidak ditemukan di YouTube maupun "
-                "SoundCloud. Coba judul lain atau link YouTube."
-            )
-            return
-
-        if not utils.is_track_duration_allowed(
-            track.duration_seconds,
-            config.MUSIC_MAX_TRACK_SECONDS,
-        ):
-            await ctx.send(
-                "❌ Lagu terlalu panjang "
-                f"(max {utils.format_duration(config.MUSIC_MAX_TRACK_SECONDS)}). "
-                f"Durasi: {track.duration_text}"
-            )
-            return
+        player.cancel_idle_disconnect()
 
         try:
-            position = player.add_to_queue(track)
-        except ValueError as e:
-            await ctx.send(f"❌ {str(e)}")
-            return
+            # Handle playlist
+            if music_query.kind == "youtube_playlist":
+                await self._play_youtube_playlist(
+                    ctx, player, music_query.playlist_id
+                )
+                return
+            elif music_query.kind == "spotify_playlist":
+                await self._play_spotify_playlist(
+                    ctx, player, music_query.playlist_id
+                )
+                return
 
-        if player.is_playing or player.is_paused:
-            embed = discord.Embed(
-                title="✅ Ditambahkan ke antrean",
-                description=f"[{track.title}]({track.url})",
-                colour=EMBED_COLOUR,
-            )
-            embed.add_field(name="Posisi", value=f"#{position}", inline=True)
-            embed.add_field(name="Durasi", value=track.duration_text, inline=True)
-            if track.thumbnail:
-                embed.set_thumbnail(url=track.thumbnail)
-            await ctx.send(embed=embed)
-            return
+            # Handle single track
+            track = await self.resolve_track(music_query)
+            if not track:
+                await ctx.send(
+                    f"❌ Lagu **{query[:50]}** tidak ditemukan di YouTube maupun "
+                    "SoundCloud. Coba judul lain atau link YouTube."
+                )
+                return
 
-        await self.play_next(player, ctx.channel)
+            if not utils.is_track_duration_allowed(
+                track.duration_seconds,
+                config.MUSIC_MAX_TRACK_SECONDS,
+            ):
+                await ctx.send(
+                    "❌ Lagu terlalu panjang "
+                    f"(max {utils.format_duration(config.MUSIC_MAX_TRACK_SECONDS)}). "
+                    f"Durasi: {track.duration_text}"
+                )
+                return
+
+            try:
+                position = player.add_to_queue(track)
+            except ValueError as e:
+                await ctx.send(f"❌ {str(e)}")
+                return
+
+            if player.is_playing or player.is_paused:
+                embed = discord.Embed(
+                    title="✅ Ditambahkan ke antrean",
+                    description=f"[{track.title}]({track.url})",
+                    colour=EMBED_COLOUR,
+                )
+                embed.add_field(name="Posisi", value=f"#{position}", inline=True)
+                embed.add_field(name="Durasi", value=track.duration_text, inline=True)
+                if track.thumbnail:
+                    embed.set_thumbnail(url=track.thumbnail)
+                await ctx.send(embed=embed)
+                return
+
+            await self.play_next(player, ctx.channel)
+        finally:
+            player.schedule_idle_disconnect_if_idle()
 
     async def _play_youtube_playlist(
         self,
@@ -1295,6 +1397,8 @@ class Music(commands.Cog):
         if channel is None:
             return
 
+        player.schedule_idle_disconnect_if_idle()
+
         if before and before is player.voice_client:
             if before.channel.id == channel.id:
                 await ctx.send(f"✅ Bot sudah berada di **{channel.name}**.")
@@ -1434,12 +1538,46 @@ class Music(commands.Cog):
             player.voice_client.source.volume = player.volume / 100.0
         await ctx.send(f"🔊 Volume diatur ke {player.volume}%")
 
+    async def _require_same_voice(
+        self,
+        ctx: commands.Context,
+        player: MusicPlayer,
+    ) -> bool:
+        """Pastikan pengguna berada di voice channel yang sama dengan bot."""
+        if ctx.guild is None:
+            await ctx.send("❌ Command musik hanya bisa dipakai di server.")
+            return False
+
+        author_voice = getattr(ctx.author, "voice", None)
+        author_channel = getattr(author_voice, "channel", None)
+        if author_channel is None:
+            await ctx.send(
+                "❌ Anda harus berada di voice channel yang sama dengan bot."
+            )
+            return False
+
+        bot_channel = player.voice_client.channel if player.voice_client else None
+        if bot_channel is None:
+            await ctx.send("❌ Bot tidak ada di voice channel.")
+            return False
+        if author_channel.id != bot_channel.id:
+            await ctx.send(
+                "❌ Anda harus berada di voice channel yang sama dengan bot."
+            )
+            return False
+        return True
+
     @commands.command(help="Bot keluar dari voice channel")
     async def leave(self, ctx: commands.Context) -> None:
+        if ctx.guild is None:
+            await ctx.send("❌ Command musik hanya bisa dipakai di server.")
+            return
         player = self.get_player(ctx.guild)
         player.refresh_state()
         if not player.voice_client:
             await ctx.send("❌ Bot tidak ada di voice channel.")
+            return
+        if not await self._require_same_voice(ctx, player):
             return
         await player.disconnect()
         await ctx.send("👋 Bot keluar dari voice channel.")

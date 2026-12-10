@@ -476,6 +476,7 @@ class FakeVoiceChannel:
         self.connect_calls = 0
         self.connect_delay = 0.0
         self.connect_error: Exception | None = None
+        self.members: list[SimpleNamespace] = []
 
     def permissions_for(self, member) -> _FakePermissions:
         return _FakePermissions(self.speak)
@@ -536,6 +537,9 @@ class FakeContext:
 
     async def send(self, content=None, *, embed=None) -> None:
         await self.channel.send(content, embed=embed)
+
+    async def defer(self) -> None:
+        pass
 
 
 def _voice_setup(
@@ -902,3 +906,239 @@ def test_new_voice_config_values() -> None:
     assert config.MUSIC_VOICE_RECONNECT_ATTEMPTS >= 1
     assert config.MUSIC_VOICE_RECONNECT_BACKOFF_SECONDS >= 0
     assert config.MUSIC_VOICE_RECOVERY_GRACE_SECONDS >= 0
+    assert config.MUSIC_EMPTY_CHANNEL_DISCONNECT_SECONDS == 180
+
+
+# --- Leave: hanya untuk pengguna di voice channel yang sama -----------------
+
+
+def _leave_setup() -> tuple[FakeGuild, FakeVoiceChannel, Music, MusicPlayer]:
+    guild = FakeGuild()
+    channel = FakeVoiceChannel(10, guild)
+    cog = Music(client=SimpleNamespace(user=SimpleNamespace(id=99)))  # type: ignore[arg-type]
+    player = MusicPlayer(guild_id=guild.id, cog=cog)
+    voice = FakeVoiceClient(channel)
+    guild.voice_client = voice
+    player.voice_client = voice
+    cog.players[guild.id] = player
+    return guild, channel, cog, player
+
+
+def test_leave_rejects_user_not_in_voice_channel() -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        ctx = FakeContext(guild, None)
+
+        await cog.leave.callback(cog, ctx)
+
+        assert player.voice_client is not None
+        assert guild.voice_client is not None
+        assert any("voice" in str(m) for m in ctx.channel.messages)
+
+    asyncio.run(run())
+
+
+def test_leave_rejects_user_in_different_voice_channel() -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        other = FakeVoiceChannel(11, guild, name="Lain")
+        ctx = FakeContext(guild, other)
+
+        await cog.leave.callback(cog, ctx)
+
+        assert player.voice_client is not None
+        assert any("sama" in str(m) for m in ctx.channel.messages)
+
+    asyncio.run(run())
+
+
+def test_leave_disconnects_when_user_in_same_voice_channel() -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        ctx = FakeContext(guild, channel)
+
+        await cog.leave.callback(cog, ctx)
+
+        assert player.voice_client is None
+        assert guild.voice_client is None
+        assert any("keluar" in str(m) for m in ctx.channel.messages)
+
+    asyncio.run(run())
+
+
+# --- Disconnect otomatis saat voice channel hanya berisi bot ----------------
+
+
+def test_voice_state_update_schedules_empty_disconnect_after_last_human_leaves() -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        channel.members = []
+
+        await cog.on_voice_state_update(
+            _listener_member(guild, bot_id=1),
+            SimpleNamespace(channel=channel),
+            SimpleNamespace(channel=None),
+        )
+
+        assert player.empty_task is not None
+
+    asyncio.run(run())
+
+
+def test_voice_state_update_cancels_empty_disconnect_when_human_joins() -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        player.schedule_empty_disconnect(channel.id)
+        assert player.empty_task is not None
+
+        await cog.on_voice_state_update(
+            _listener_member(guild, bot_id=1),
+            SimpleNamespace(channel=None),
+            SimpleNamespace(channel=channel),
+        )
+
+        assert player.empty_task is None
+
+    asyncio.run(run())
+
+
+def test_voice_state_update_bot_leaving_does_not_cancel_empty_timer() -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        player.schedule_empty_disconnect(channel.id)
+        member = SimpleNamespace(id=2, guild=guild, bot=True)
+
+        await cog.on_voice_state_update(
+            member,
+            SimpleNamespace(channel=None),
+            SimpleNamespace(channel=channel),
+        )
+
+        assert player.empty_task is not None
+
+    asyncio.run(run())
+
+
+def test_empty_disconnect_countdown_disconnects_when_channel_has_no_humans(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        channel.members = [SimpleNamespace(bot=True)]
+        monkeypatch.setattr(
+            config, "MUSIC_EMPTY_CHANNEL_DISCONNECT_SECONDS", 0.0
+        )
+
+        await player._empty_disconnect_countdown(channel.id)
+
+        assert player.voice_client is None
+        assert guild.voice_client is None
+
+    asyncio.run(run())
+
+
+def test_empty_disconnect_countdown_keeps_bot_when_human_present(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        channel.members = [SimpleNamespace(bot=False)]
+        monkeypatch.setattr(
+            config, "MUSIC_EMPTY_CHANNEL_DISCONNECT_SECONDS", 0.0
+        )
+
+        await player._empty_disconnect_countdown(channel.id)
+
+        assert player.voice_client is not None
+        assert guild.voice_client is not None
+
+    asyncio.run(run())
+
+
+# --- Idle disconnect setelah antrean habis / tidak ada lagu -----------------
+
+
+def test_idle_disconnect_countdown_disconnects_after_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        player.is_playing = False
+        monkeypatch.setattr(
+            config, "MUSIC_IDLE_DISCONNECT_SECONDS", 0.0
+        )
+
+        player.schedule_idle_disconnect()
+        assert player.idle_task is not None
+        await player.idle_task
+
+        assert player.voice_client is None
+        assert guild.voice_client is None
+
+    asyncio.run(run())
+
+
+def test_play_next_with_empty_queue_schedules_idle_disconnect() -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        player.is_playing = False
+
+        await cog.play_next(player, FakeTextChannel())
+
+        assert player.idle_task is not None
+
+    asyncio.run(run())
+
+
+def test_finished_track_with_empty_queue_schedules_idle_disconnect() -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        player.is_playing = True
+        player.playback_token = 3
+
+        await cog._on_track_finished(player, 3, FakeTextChannel())
+
+        assert player.is_playing is False
+        assert player.idle_task is not None
+
+    asyncio.run(run())
+
+
+def test_join_schedules_idle_disconnect() -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        cog.players.pop(guild.id, None)
+        player.voice_client = None
+        guild.voice_client = None
+        ctx = FakeContext(guild, channel)
+
+        await cog.join.callback(cog, ctx)
+
+        player = cog.players[guild.id]
+        assert player.voice_client is not None
+        assert player.idle_task is not None
+
+    asyncio.run(run())
+
+
+def test_play_that_fails_to_resolve_schedules_idle_disconnect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        player.voice_client = None
+        guild.voice_client = None
+        ctx = FakeContext(guild, channel)
+
+        async def no_track(query):
+            return None
+
+        monkeypatch.setattr(cog, "resolve_track", no_track)
+
+        await cog.play.callback(cog, ctx, query="lagu tidak ada")
+
+        player = cog.players[guild.id]
+        assert player.voice_client is not None
+        assert player.idle_task is not None
+
+    asyncio.run(run())
