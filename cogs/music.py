@@ -6,6 +6,7 @@ import asyncio
 import io
 import logging
 import os
+import random
 import shlex
 import shutil
 import time
@@ -78,6 +79,13 @@ class MusicPlayer:
                 "Tunggu track selesai atau gunakan `>skip`."
             )
         self.queue.append(track)
+        return len(self.queue)
+
+    def shuffle_queue(self) -> int:
+        """Acak antrean lagu yang belum diputar; kembalikan jumlah lagu."""
+        if len(self.queue) < 2:
+            return 0
+        random.shuffle(self.queue)
         return len(self.queue)
 
     def next_playback_token(self) -> int:
@@ -1052,6 +1060,19 @@ class Music(commands.Cog):
         embed = view._build_queue_embed()
         message = await ctx.send(embed=embed, view=view)
         view.attach_message(message)
+
+    @commands.command(help="Acak urutan antrean lagu")
+    async def shuffle(self, ctx: commands.Context) -> None:
+        player = self.get_player(ctx.guild)
+        player.refresh_state()
+        if not player.queue:
+            await ctx.send("❌ Antrean kosong.")
+            return
+        count = player.shuffle_queue()
+        if count < 2:
+            await ctx.send("❌ Butuh minimal 2 lagu di antrean untuk diacak.")
+            return
+        await ctx.send(f"🔀 Antrean diacak ({count} lagu).")
 
     @commands.command(help="Atur volume musik (0-100)", aliases=["vol"])
     async def volume(
