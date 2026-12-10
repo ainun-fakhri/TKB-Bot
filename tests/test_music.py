@@ -180,6 +180,32 @@ def test_music_player_queue_limit() -> None:
         player.add_to_queue(_track("penuh"))
 
 
+def test_shuffle_queue_reorders_upcoming_tracks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
+    for title in ("a", "b", "c"):
+        player.add_to_queue(_track(title))
+    player.current = _track("aktif")
+
+    monkeypatch.setattr("random.shuffle", lambda items: items.reverse())
+
+    assert player.shuffle_queue() == 3
+    assert [track.title for track in player.queue] == ["c", "b", "a"]
+    assert player.current.title == "aktif"
+
+
+def test_shuffle_queue_needs_two_tracks() -> None:
+    player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
+
+    assert player.shuffle_queue() == 0
+    assert player.queue == []
+
+    player.add_to_queue(_track("satu"))
+    assert player.shuffle_queue() == 0
+    assert [track.title for track in player.queue] == ["satu"]
+
+
 def test_music_player_disconnect_clears_state() -> None:
     player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
     player.add_to_queue(_track())

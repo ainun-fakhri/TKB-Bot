@@ -27,10 +27,11 @@ Prefix default: `>`
 | `>volume <0-100>` (`>vol`) | Atur volume (0-100) |
 | `>leave` | Bot keluar dari voice channel |
 | `>remove <nomor>` | Hapus lagu dari antrean berdasarkan nomor |
+| `>shuffle` | Acak urutan antrean lagu |
 
 Hanya `>nrp` yang aktif di `cogs/productive.py`; command akademik lainnya masih dinonaktifkan (dikomentari).
 
-**Musik (Tahap 3)**: `>play`, `>join`, `pause`, `resume`, `skip`, `stop`, `queue`, `np`, `volume`, `leave` sudah aktif.
+**Musik (Tahap 3)**: `>play`, `>join`, `pause`, `resume`, `skip`, `stop`, `queue`, `np`, `volume`, `leave`, `shuffle` sudah aktif.
 Putar lagu dari judul, link YouTube, atau link Spotify. Jika YouTube gagal, bot memakai
 metadata Spotify untuk mencari di SoundCloud, lalu fallback langsung ke SoundCloud.
 
