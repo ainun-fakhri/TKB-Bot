@@ -46,13 +46,13 @@ def test_classify_music_query_spotify_track() -> None:
         assert result.track_id == track_id
 
 
-def test_classify_music_query_plain_text_and_non_track_spotify() -> None:
+def test_classify_music_query_plain_text_and_playlist_spotify() -> None:
     assert utils.classify_music_query("Semua Tentang Kita").kind == "search"
     assert (
         utils.classify_music_query(
             "https://open.spotify.com/playlist/4uLU6hMCjMI75M1A2tKUQC"
         ).kind
-        == "search"
+        == "spotify_playlist"
     )
     assert (
         utils.classify_music_query("https://open.spotify.com/track/terlalu-pendek").kind
@@ -356,7 +356,7 @@ def test_music_config_values() -> None:
     assert config.MUSIC_MAX_QUEUE == 50
     assert config.MUSIC_MAX_TRACK_SECONDS == 600
     assert config.MUSIC_IDLE_DISCONNECT_SECONDS == 300
-    assert config.MUSIC_DEFAULT_VOLUME == 50
+    assert config.MUSIC_DEFAULT_VOLUME == 100
     assert "{track_id}" in config.SPOTIFY_TRACK_API_URL
     assert "{track_id}" in config.SPOTIFY_TRACK_PAGE_URL
 
