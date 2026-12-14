@@ -48,7 +48,7 @@ scripts/
 tests/
   test_utils.py         # test pytest untuk helper murni dan konfigurasi
   test_help.py          # test helper command help dan pemetaan kategori
-  test_music.py         # test klasifikasi input, metadata Spotify, fallback, antrean
+  test_music.py         # test klasifikasi input, metadata Spotify, antrean, track lazy
 .env.example            # template environment
 .gitignore              # .env dan file lokal tidak boleh masuk Git
 README.md               # dokumentasi untuk manusia
@@ -243,7 +243,12 @@ Aturan:
   diisi. Tanpa credential, metadata memakai oEmbed yang tidak menyertakan nama artis.
 - Bot memakai satu `MusicPlayer` per guild; idle disconnect berjalan 5 menit setelah
   antrean habis, dan bot keluar setelah 3 menit bila voice channel hanya berisi bot.
-  Pemutaran butuh `ffmpeg` di `PATH`.
+  Pemutaran butuh `ffmpeg` di `PATH`. `pytest` tidak membutuhkannya karena test
+  memakai `AudioSource` palsu.
+- Playlist dimuat sebagai daftar lazy: daftar YouTube dibatasi `playlistend` sebesar
+  kapasitas tersisa, jadi jika banyak entri awal difilter (unavailable/>10 menit)
+  antrean bisa terisi sedikit di bawah kapasitas meski ada lagu valid setelahnya.
+  Stream tiap lagu baru diketahui valid atau tidak saat di-resolve.
 - `discord.py[voice]` sudah menarik PyNaCl dan davey; warning keduanya muncul bila
   dependency voice belum ter-install dengan benar (jalankan `poetry install`).
 - `davey` DIPIN ke `>=0.1.7,<0.2.0`. discord.py 2.7.1 belum memanggil
@@ -374,8 +379,19 @@ Test coverage di test_music.py untuk klasifikasi playlist URL, ekstraksi, dan ed
   tidak dibatalkan, hanya dibatasi timeout ekstraksi.
 - Lagu unavailable atau >10 menit yang baru diketahui saat resolve dilewati dengan
   pesan; batas 50 track dan urutan playlist tetap berlaku.
+- Embed ringkasan playlist melaporkan jumlah track ditambahkan, isi antrean, dan
+  jumlah dilewati. `fetch_youtube_playlist` dan `extract_spotify_playlist`
+  mengembalikan `(item, jumlah_dilewati)`; pagination Spotify maju sesuai jumlah
+  item yang benar-benar dikembalikan.
+- Pemulihan voice memperhitungkan state `preparing`: bila discord.py menyambung
+  ulang sendiri saat lagu sedang disiapkan, `_recover_voice` memanggil `play_next`
+  agar lagu tetap diputar. `disconnect()` hanya menyetel `drop_prepared_track`
+  bila memang ada track yang sedang disiapkan.
 - Test regresi baru mencakup resolve dedupe/gagal, prefetch, lock playback, kontrol
-  saat menyiapkan, dan handler playlist lazy di `tests/test_music.py`.
+  saat menyiapkan, stop/disconnect end-to-end saat resolve, pagination Spotify,
+  pemulihan voice, dan handler playlist lazy di `tests/test_music.py`. Test musik
+  memakai `AudioSource` palsu sehingga tidak butuh `ffmpeg` dan tidak membuka
+  jaringan.
 
 #### Rincian fitur musik
 

@@ -105,7 +105,7 @@ scripts/
 tests/
   test_utils.py    # test pytest untuk helper murni
   test_help.py     # test helper command help
-  test_music.py    # test klasifikasi input, metadata, fallback, antrean, tautan
+  test_music.py    # test klasifikasi input, metadata, antrean, track lazy, prefetch
 pyproject.toml     # dependency Poetry
 poetry.lock        # lockfile Poetry
 ```
@@ -160,17 +160,28 @@ dilewati saat giliran dengan pesan yang jelas.
 
 **Perilaku playlist YouTube:**
 - Satu request daftar flat (timeout 20 detik), tanpa ekstraksi per video
+- Ekstraksi flat dibatasi `playlistend` sebesar kapasitas antrean tersisa
 - Judul, durasi, uploader, dan thumbnail langsung masuk antrean
 - Track >10 menit yang durasinya diketahui dibuang saat memuat daftar
 - Track unavailable atau >10 menit yang baru diketahui saat resolve dilewati
 - Bila antrean penuh, pemuatan playlist ditolak lebih dulu
+- Bila banyak entri awal difilter, antrean bisa terisi sedikit di bawah
+  kapasitas meski ada lagu valid setelah batas `playlistend`
 
 **Perilaku playlist Spotify:**
 - Metadata diambil via Web API sampai kapasitas antrean tersisa
+- Pagination memakai jumlah item yang benar-benar dikembalikan, bukan ukuran
+  halaman, sehingga entri tidak terlewat saat antrean sebagian terisi
 - Setiap metadata langsung menjadi entri antrean (belum resolved)
 - Stream di-resolve ke YouTube/SoundCloud saat giliran
 - Track unavailable atau >10 menit dilewati saat giliran
 - Bila antrean penuh, pemuatan playlist ditolak lebih dulu
+
+**Ringkasan dan pemulihan:**
+- Embed ringkasan menampilkan jumlah track ditambahkan, isi antrean, dan
+  jumlah track dilewati
+- Bila voice terputus saat sebuah lagu sedang disiapkan, bot mencoba
+  menyambung ulang lalu melanjutkan lagu itu (tidak pernah diputar dua kali)
 
 ### Urutan sumber dan batasan
 
@@ -277,6 +288,10 @@ bisa difilter dari log utama.
 ```bash
 poetry run pytest
 ```
+
+Test musik memakai `AudioSource` palsu, jadi `pytest` tidak membutuhkan
+`ffmpeg` dan tidak membuka koneksi jaringan. `ffmpeg` hanya diperlukan saat
+bot benar-benar memutar audio.
 
 ## Catatan migrasi dari Replit
 
