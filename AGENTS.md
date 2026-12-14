@@ -357,6 +357,26 @@ Test coverage di test_music.py untuk klasifikasi playlist URL, ekstraksi, dan ed
 - Test baru di `tests/test_music.py` untuk `display_url`, parsing `track_from_entry`, dan
   fallback saat `webpage_url` kosong.
 
+**Update 2026-12-14 (antrean playlist instan + prefetch)**:
+- Playlist YouTube kini diambil sebagai daftar flat (satu request) dan playlist Spotify
+  sebagai metadata; keduanya langsung masuk antrean sebagai `Track` yang belum punya
+  stream URL. Pemutaran dimulai setelah lagu pertama di-resolve, bukan setelah seluruh
+  playlist.
+- `Track` menjadi mutable dengan `url=""`, `query`, `resolve_failed`, dan properti
+  `is_resolved`. Helper murni `track_from_flat_entry` dan `track_from_spotify_metadata`
+  membangun entri lazy.
+- `Music.resolve_pending` me-resolve stream sekali per track (dedupe per `id(track)`),
+  sedangkan `_prefetch_worker` menyiapkan maksimal `MUSIC_PREFETCH_COUNT` (3) track
+  terdepan secara sekuensial.
+- `play_next` menjadi loop di bawah `playback_lock`, dengan state `preparing`.
+  `>skip` saat lagu sedang disiapkan membuang lagu itu, `>stop` membatalkan prefetch
+  dan tidak memutar apa pun setelah resolve selesai. Resolve yang telanjur berjalan
+  tidak dibatalkan, hanya dibatasi timeout ekstraksi.
+- Lagu unavailable atau >10 menit yang baru diketahui saat resolve dilewati dengan
+  pesan; batas 50 track dan urutan playlist tetap berlaku.
+- Test regresi baru mencakup resolve dedupe/gagal, prefetch, lock playback, kontrol
+  saat menyiapkan, dan handler playlist lazy di `tests/test_music.py`.
+
 #### Rincian fitur musik
 
 Input: `>play <judul lagu | link YouTube | link Spotify | playlist YouTube | playlist Spotify>`
@@ -386,7 +406,7 @@ Playlist handling:
 |---|---|
 | Command | `>play` (`>p`), `>join`, `>pause`, `>resume`, `>skip`, `>stop`, `>queue` (`>q`), `>np`, `>volume` (`>vol`), `>leave`, `>remove`, `>shuffle` |
 | Env | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` (opsional; metadata jatuh ke oEmbed jika kosong) |
-| Config | `MUSIC_MAX_QUEUE=50`, `MUSIC_MAX_TRACK_SECONDS=600`, `MUSIC_IDLE_DISCONNECT_SECONDS=300`, `MUSIC_EMPTY_CHANNEL_DISCONNECT_SECONDS=180`, `MUSIC_EXTRACT_TIMEOUT_SECONDS=120`, `MUSIC_DEFAULT_VOLUME=100`, endpoint Spotify |
+| Config | `MUSIC_MAX_QUEUE=50`, `MUSIC_MAX_TRACK_SECONDS=600`, `MUSIC_IDLE_DISCONNECT_SECONDS=300`, `MUSIC_EMPTY_CHANNEL_DISCONNECT_SECONDS=180`, `MUSIC_EXTRACT_TIMEOUT_SECONDS=120`, `MUSIC_DEFAULT_VOLUME=100`, `MUSIC_PREFETCH_COUNT=3`, `MUSIC_PLAYLIST_LIST_TIMEOUT_SECONDS=20`, endpoint Spotify |
 | Dependensi | `discord.py[voice]` (PyNaCl, davey), `yt-dlp >= 2026.12.6` |
 | Prasyarat host | `ffmpeg` |
 | Cog | `cogs/music.py` dengan class `Music` dan `MusicPlayer` per guild |

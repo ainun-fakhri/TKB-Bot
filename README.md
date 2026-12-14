@@ -151,29 +151,31 @@ sebagai tautan ke halaman lagu (YouTube/SoundCloud), bukan URL stream langsung
 
 ### Playlist
 
-`>play` mendukung YouTube playlist dan Spotify playlist. Bot akan mengunduh semua track dari playlist,
-skip track yang tidak tersedia atau terlalu panjang (>10 menit), dan tambahkan ke antrean hingga penuh (50 track max).
+`>play` mendukung YouTube playlist dan Spotify playlist. Bot mengambil daftar
+ringan playlist, langsung menampilkan semua lagu di antrean, dan memutar lagu
+pertama tanpa menunggu seluruh playlist diekstrak. Stream tiap lagu dicari saat
+giliran diputar; tiga lagu berikutnya disiapkan di latar belakang (prefetch)
+agar pergantian lagu tetap mulus. Track yang tidak tersedia atau terlalu panjang
+dilewati saat giliran dengan pesan yang jelas.
 
 **Perilaku playlist YouTube:**
-- Ambil daftar video ID dari playlist (timeout 20 detik)
-- Extract setiap video **individual** (timeout 60 detik per video)
-- Track unavailable di-skip otomatis (tidak menghentikan ekstraksi playlist)
-- Track >10 menit di-skip
-- Jika antrean penuh, ekstraksi berhenti (track sisa tidak ditambah)
-- Pesan ringkas menampilkan berapa track ditambah vs di-skip
+- Satu request daftar flat (timeout 20 detik), tanpa ekstraksi per video
+- Judul, durasi, uploader, dan thumbnail langsung masuk antrean
+- Track >10 menit yang durasinya diketahui dibuang saat memuat daftar
+- Track unavailable atau >10 menit yang baru diketahui saat resolve dilewati
+- Bila antrean penuh, pemuatan playlist ditolak lebih dulu
 
 **Perilaku playlist Spotify:**
-- Extract metadata semua track dari playlist (pagination via Web API)
-- Resolve setiap track ke YouTube/SoundCloud individual
-- Track unavailable di-skip otomatis
-- Track >10 menit di-skip
-- Jika antrean penuh, ekstraksi berhenti
-- Pesan ringkas menampilkan berapa track di-resolve vs di-skip
+- Metadata diambil via Web API sampai kapasitas antrean tersisa
+- Setiap metadata langsung menjadi entri antrean (belum resolved)
+- Stream di-resolve ke YouTube/SoundCloud saat giliran
+- Track unavailable atau >10 menit dilewati saat giliran
+- Bila antrean penuh, pemuatan playlist ditolak lebih dulu
 
 ### Urutan sumber dan batasan
 
-1. **Playlist YouTube**: ekstrak semua track, skip unavailable dan >10 menit
-2. **Playlist Spotify**: ekstrak metadata, resolve ke YouTube/SoundCloud
+1. **Playlist YouTube**: daftar flat → stream per lagu saat giliran
+2. **Playlist Spotify**: metadata → stream per lagu saat giliran
 3. **Single track YouTube**: langsung stream via yt-dlp
 4. **Single track Spotify**: metadata Spotify → YouTube (`ytsearch`) dicoba lebih dulu
 5. **Judul/search**: YouTube (`ytsearch`) → SoundCloud (`scsearch`)
@@ -181,6 +183,8 @@ skip track yang tidak tersedia atau terlalu panjang (>10 menit), dan tambahkan k
 | Item | Nilai |
 |---|---|
 | Antrean per guild | 50 track |
+| Prefetch playlist | 3 track ke depan |
+| Timeout daftar playlist | 20 detik |
 | Durasi maksimum | 10 menit (durasi tidak diketahui tetap dicoba) |
 | Volume default | 100 |
 | Idle disconnect | 5 menit setelah antrean habis |
