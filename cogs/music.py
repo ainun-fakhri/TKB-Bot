@@ -487,26 +487,29 @@ class Music(commands.Cog):
         """Ekstrak track dari YouTube via yt-dlp."""
         return await self._extract(query, "ytsearch", "YouTube")
 
-    async def extract_youtube_playlist(self, playlist_id: str) -> list[Track]:
-        """Ekstrak track dari YouTube playlist via yt-dlp.
-        
-        1. Ambil list video ID dari playlist (timeout global)
-        2. Extract setiap video ID individual dengan timeout per-video
-        3. Skip track >10 menit, skip unavailable, lanjut ekstrak.
+    async def fetch_youtube_playlist(
+        self,
+        playlist_id: str,
+        limit: int,
+    ) -> list[Track]:
+        """Ambil daftar lagu playlist YouTube sebagai track lazy.
+
+        Satu request flat saja; stream tiap lagu di-resolve saat giliran.
         """
+        if limit <= 0:
+            return []
+
         playlist_url = f"https://www.youtube.com/playlist?list={playlist_id}"
-        
-        # Step 1: Ambil list video ID dari playlist
         options_list = {
             **YDL_BASE_OPTIONS,
             "noplaylist": False,
             "ignoreerrors": True,
             "quiet": True,
             "no_warnings": True,
-            "extract_flat": "in_playlist",  # Hanya ambil ID, jangan extract full info
+            "extract_flat": "in_playlist",
             "js_runtimes": self.ydl_js_runtimes(),
         }
-        
+
         try:
             info = await asyncio.wait_for(
                 asyncio.to_thread(
@@ -514,58 +517,47 @@ class Music(commands.Cog):
                     playlist_url,
                     download=False,
                 ),
-                timeout=20,  # Cepat, hanya metadata ringan
+                timeout=config.MUSIC_PLAYLIST_LIST_TIMEOUT_SECONDS,
             )
-        except (DownloadError, asyncio.TimeoutError) as e:
-            log.warning("Gagal ambil list video dari playlist YouTube: %s - %s", playlist_id, type(e).__name__)
+        except (DownloadError, asyncio.TimeoutError):
+            log.warning(
+                "Gagal ambil daftar playlist YouTube: %s", playlist_id
+            )
             return []
-        except Exception as e:
-            log.warning("Exception saat ambil list video YouTube: %s - %s: %s", playlist_id, type(e).__name__, str(e)[:200])
+        except Exception:
+            log.exception(
+                "Error tak terduga saat ambil daftar playlist YouTube: %s",
+                playlist_id,
+            )
             return []
 
         if not isinstance(info, dict):
-            log.debug("extract_youtube_playlist: info bukan dict, type=%s", type(info).__name__)
             return []
 
         entries = info.get("entries")
         if not isinstance(entries, list):
-            log.debug("extract_youtube_playlist: entries bukan list")
             return []
 
-        log.debug("extract_youtube_playlist: dapat %d video ID dari playlist", len(entries))
-
-        # Step 2: Extract setiap video ID individual
         tracks: list[Track] = []
-        for idx, entry in enumerate(entries, 1):
+        for entry in entries:
             if not isinstance(entry, dict):
                 continue
-
-            video_id = entry.get("id")
-            if not isinstance(video_id, str):
+            track = track_from_flat_entry(entry, "YouTube")
+            if track is None:
                 continue
-
-            # Extract individual video
-            track = await self.extract_youtube(f"https://www.youtube.com/watch?v={video_id}")
-            if track:
-                tracks.append(track)
-                log.debug(
-                    "extract_youtube_playlist: video %d/%d berhasil: %s",
-                    idx,
-                    len(entries),
-                    track.title,
-                )
-            else:
-                log.debug(
-                    "extract_youtube_playlist: video %d/%d gagal (unavailable/timeout): %s",
-                    idx,
-                    len(entries),
-                    video_id,
-                )
+            if not utils.is_track_duration_allowed(
+                track.duration_seconds,
+                config.MUSIC_MAX_TRACK_SECONDS,
+            ):
+                continue
+            tracks.append(track)
+            if len(tracks) >= limit:
+                break
 
         log.info(
-            "extract_youtube_playlist: %d dari %d video berhasil di-extract",
+            "Playlist YouTube %s: %d track siap diantrekan",
+            playlist_id,
             len(tracks),
-            len(entries),
         )
         return tracks
 
@@ -576,23 +568,30 @@ class Music(commands.Cog):
     async def extract_spotify_playlist(
         self,
         playlist_id: str,
+        limit: int,
     ) -> list[utils.SpotifyTrackMetadata]:
-        """Ekstrak track dari Spotify playlist via Web API.
-        
-        Skip track >10 menit, kembalikan list metadata untuk resolve ke YouTube/SC.
-        """
+        """Ambil metadata track playlist Spotify sampai `limit` track."""
+        if limit <= 0:
+            return []
+
         token = await self._get_spotify_token()
         if not token or not self.session:
-            log.warning("Spotify credential tidak tersedia untuk playlist %s", playlist_id)
+            log.warning(
+                "Spotify credential tidak tersedia untuk playlist %s",
+                playlist_id,
+            )
             return []
 
         tracks_metadata: list[utils.SpotifyTrackMetadata] = []
         offset = 0
-        limit = 50
+        page_size = 50
 
         while True:
             url = f"https://api.spotify.com/v1/playlists/{playlist_id}/tracks"
-            params = {"offset": offset, "limit": limit}
+            params = {
+                "offset": offset,
+                "limit": min(page_size, limit - len(tracks_metadata)),
+            }
 
             try:
                 async with self.session.get(
@@ -672,12 +671,15 @@ class Music(commands.Cog):
                     )
                     continue
 
+                if len(tracks_metadata) >= limit:
+                    return tracks_metadata
+
             # Pagination
             next_url = payload.get("next")
             if not isinstance(next_url, str) or not next_url:
                 break
 
-            offset += limit
+            offset += page_size
 
         return tracks_metadata
 
@@ -1559,16 +1561,27 @@ class Music(commands.Cog):
         player: MusicPlayer,
         playlist_id: str,
     ) -> None:
-        """Putar playlist YouTube: ekstrak track, skip >10min, tambah ke queue."""
-        await ctx.send("⏳ Memuat playlist YouTube...")
+        """Isi antrean dengan daftar playlist YouTube secara instan."""
+        remaining = config.MUSIC_MAX_QUEUE - len(player.queue)
+        if remaining <= 0:
+            await ctx.send(
+                f"❌ Antrean penuh ({config.MUSIC_MAX_QUEUE} track). "
+                "Tunggu lagu selesai atau gunakan `>skip`."
+            )
+            return
 
-        # Retry untuk handle transient ekstrak error
-        tracks = []
+        await ctx.send("⏳ Memuat daftar playlist...")
+
+        tracks: list[Track] = []
         for attempt in range(1, 3):
-            tracks = await self.extract_youtube_playlist(playlist_id)
+            tracks = await self.fetch_youtube_playlist(
+                playlist_id, remaining
+            )
             if tracks or attempt >= 2:
                 break
-            log.warning("Retry ekstrak playlist YouTube (attempt %d/2)", attempt)
+            log.warning(
+                "Retry ambil playlist YouTube (attempt %d/2)", attempt
+            )
             await asyncio.sleep(2)
 
         if not tracks:
@@ -1579,16 +1592,11 @@ class Music(commands.Cog):
             return
 
         added = 0
-        skipped = 0
         for track in tracks:
-            if added >= config.MUSIC_MAX_QUEUE:
-                break
-
             try:
                 player.add_to_queue(track)
                 added += 1
             except ValueError:
-                # Queue penuh
                 break
 
         if added == 0:
@@ -1597,24 +1605,35 @@ class Music(commands.Cog):
 
         embed = discord.Embed(
             title="✅ Playlist ditambahkan",
-            description=f"[{playlist_id}](https://youtube.com/playlist?list={playlist_id})",
+            description=(
+                f"[{playlist_id}]"
+                f"(https://youtube.com/playlist?list={playlist_id})"
+            ),
             colour=EMBED_COLOUR,
         )
-        embed.add_field(name="Track ditambahkan", value=str(added), inline=True)
+        embed.add_field(
+            name="Track ditambahkan", value=str(added), inline=True
+        )
         embed.add_field(
             name="Antrean",
             value=f"{len(player.queue)} / {config.MUSIC_MAX_QUEUE}",
             inline=True,
         )
-        if added < len(tracks):
+        if len(tracks) >= remaining:
             embed.add_field(
                 name="⚠️ Pembatasan",
-                value=f"Skip {len(tracks) - added} track (terlalu panjang atau queue penuh)",
+                value="Batas kapasitas antrean tercapai",
                 inline=False,
             )
         await ctx.send(embed=embed)
 
-        if not player.is_playing and not player.is_paused:
+        if (
+            player.is_playing
+            or player.is_paused
+            or player.preparing is not None
+        ):
+            self.schedule_prefetch(player)
+        else:
             await self.play_next(player, ctx.channel)
 
     async def _play_spotify_playlist(
@@ -1623,56 +1642,59 @@ class Music(commands.Cog):
         player: MusicPlayer,
         playlist_id: str,
     ) -> None:
-        """Putar playlist Spotify: ekstrak, resolve ke YouTube/SC, tambah ke queue."""
-        await ctx.send("⏳ Mengunduh playlist Spotify...")
+        """Isi antrean dengan metadata playlist Spotify secara instan."""
+        remaining = config.MUSIC_MAX_QUEUE - len(player.queue)
+        if remaining <= 0:
+            await ctx.send(
+                f"❌ Antrean penuh ({config.MUSIC_MAX_QUEUE} track). "
+                "Tunggu lagu selesai atau gunakan `>skip`."
+            )
+            return
 
-        # Retry untuk handle transient ekstrak error
-        metadata_list = []
+        await ctx.send("⏳ Memuat daftar playlist...")
+
+        metadata_list: list[utils.SpotifyTrackMetadata] = []
         for attempt in range(1, 3):
-            metadata_list = await self.extract_spotify_playlist(playlist_id)
+            metadata_list = await self.extract_spotify_playlist(
+                playlist_id, remaining
+            )
             if metadata_list or attempt >= 2:
                 break
-            log.warning("Retry ekstrak playlist Spotify (attempt %d/2)", attempt)
+            log.warning(
+                "Retry ambil playlist Spotify (attempt %d/2)", attempt
+            )
             await asyncio.sleep(2)
 
         if not metadata_list:
             await ctx.send(
-                "❌ Gagal mengunduh playlist Spotify. "
+                "❌ Gagal memuat playlist Spotify. "
                 "Cek URL, credential, atau coba link yang lain."
             )
             return
 
-        added = 0
-        failed = 0
-        for metadata in metadata_list:
-            if added >= config.MUSIC_MAX_QUEUE:
-                break
-
-            # Resolve metadata ke track yang bisa dimainkan
-            search_query = utils.MusicQuery(
-                kind="search",
-                value=metadata.search_query,
+        tracks = [
+            track_from_spotify_metadata(metadata)
+            for metadata in metadata_list
+        ]
+        tracks = [
+            track
+            for track in tracks
+            if utils.is_track_duration_allowed(
+                track.duration_seconds,
+                config.MUSIC_MAX_TRACK_SECONDS,
             )
-            track = await self.resolve_track(search_query)
-            if not track:
-                log.debug(
-                    "Gagal resolve Spotify track: %s", metadata.search_query
-                )
-                failed += 1
-                continue
+        ]
 
+        added = 0
+        for track in tracks:
             try:
                 player.add_to_queue(track)
                 added += 1
             except ValueError:
-                # Queue penuh
                 break
 
         if added == 0:
-            await ctx.send(
-                "❌ Tidak ada track dari playlist yang berhasil di-resolve. "
-                "Cek koneksi atau coba link yang lain."
-            )
+            await ctx.send("❌ Tidak ada track valid dari playlist.")
             return
 
         embed = discord.Embed(
@@ -1680,22 +1702,29 @@ class Music(commands.Cog):
             description=f"Spotify Playlist: {playlist_id}",
             colour=EMBED_COLOUR,
         )
-        embed.add_field(name="Track ditambahkan", value=str(added), inline=True)
+        embed.add_field(
+            name="Track ditambahkan", value=str(added), inline=True
+        )
         embed.add_field(
             name="Antrean",
             value=f"{len(player.queue)} / {config.MUSIC_MAX_QUEUE}",
             inline=True,
         )
-        if failed > 0 or added < len(metadata_list):
-            skipped = len(metadata_list) - added
+        if len(metadata_list) >= remaining:
             embed.add_field(
                 name="⚠️ Pembatasan",
-                value=f"Skip {skipped} track (gagal resolve atau queue penuh)",
+                value="Batas kapasitas antrean tercapai",
                 inline=False,
             )
         await ctx.send(embed=embed)
 
-        if not player.is_playing and not player.is_paused:
+        if (
+            player.is_playing
+            or player.is_paused
+            or player.preparing is not None
+        ):
+            self.schedule_prefetch(player)
+        else:
             await self.play_next(player, ctx.channel)
 
     @commands.command(help="Bot bergabung ke voice channel Anda")

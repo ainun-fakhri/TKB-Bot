@@ -1714,3 +1714,139 @@ def test_nowplaying_shows_preparing_status() -> None:
         assert any(field.value == "⏳ Menyiapkan" for field in embed.fields)
 
     asyncio.run(run())
+
+
+# --- Daftar playlist ringan dan handler instan -----------------------------
+
+
+def test_play_youtube_playlist_enqueues_lazy_tracks_without_resolving(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, channel, ctx, cog, player = _voice_setup()
+        player.voice_client = FakeVoiceClient(channel)
+        lazy = [
+            Track(
+                title="A",
+                query=utils.MusicQuery(kind="youtube", value="u1"),
+            ),
+            Track(
+                title="B",
+                query=utils.MusicQuery(kind="youtube", value="u2"),
+            ),
+        ]
+        resolved_calls = []
+        started = []
+
+        async def fake_fetch(playlist_id, limit):
+            assert limit == config.MUSIC_MAX_QUEUE
+            return lazy
+
+        async def fake_resolve(query):
+            resolved_calls.append(query)
+            return _track("stream")
+
+        async def fake_play_next(p, c):
+            started.append(c)
+
+        monkeypatch.setattr(cog, "fetch_youtube_playlist", fake_fetch)
+        monkeypatch.setattr(cog, "resolve_track", fake_resolve)
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog._play_youtube_playlist(ctx, player, "PL123")
+
+        assert [track.title for track in player.queue] == ["A", "B"]
+        assert resolved_calls == []
+        assert started == [ctx.channel]
+
+    asyncio.run(run())
+
+
+def test_play_spotify_playlist_builds_lazy_tracks_without_resolving(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, channel, ctx, cog, player = _voice_setup()
+        player.voice_client = FakeVoiceClient(channel)
+        metadata = [
+            utils.SpotifyTrackMetadata(
+                title="A", artist="Artis", track_id="id1"
+            ),
+            utils.SpotifyTrackMetadata(
+                title="B", artist="Artis", track_id="id2"
+            ),
+        ]
+        resolved_calls = []
+        started = []
+
+        async def fake_extract(playlist_id, limit):
+            assert limit == config.MUSIC_MAX_QUEUE
+            return metadata
+
+        async def fake_resolve(query):
+            resolved_calls.append(query)
+            return _track("stream")
+
+        async def fake_play_next(p, c):
+            started.append(c)
+
+        monkeypatch.setattr(cog, "extract_spotify_playlist", fake_extract)
+        monkeypatch.setattr(cog, "resolve_track", fake_resolve)
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog._play_spotify_playlist(ctx, player, "pl")
+
+        assert [track.title for track in player.queue] == ["A", "B"]
+        assert all(not track.is_resolved for track in player.queue)
+        assert resolved_calls == []
+        assert started == [ctx.channel]
+
+    asyncio.run(run())
+
+
+def test_playlist_handler_rejects_full_queue(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, _, ctx, cog, player = _voice_setup()
+        for index in range(config.MUSIC_MAX_QUEUE):
+            player.add_to_queue(_track(str(index)))
+        called = []
+
+        async def fake_fetch(*args):
+            called.append(args)
+
+        monkeypatch.setattr(cog, "fetch_youtube_playlist", fake_fetch)
+
+        await cog._play_youtube_playlist(ctx, player, "PL123")
+
+        assert any("Antrean penuh" in str(m) for m in ctx.channel.messages)
+        assert called == []
+
+    asyncio.run(run())
+
+
+def test_fetch_youtube_playlist_uses_flat_entries_and_filters_duration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        cog = Music(client=None)  # type: ignore[arg-type]
+        info = {
+            "entries": [
+                {"id": "a", "title": "A", "duration": 100},
+                {"id": "b", "title": "B", "duration": 700},
+                {"id": "c", "title": "C", "duration": 0},
+            ]
+        }
+
+        def fake_extract(self, url, download=False):
+            return info
+
+        monkeypatch.setattr("cogs.music.YoutubeDL.extract_info", fake_extract)
+
+        tracks = await cog.fetch_youtube_playlist("PL123", 10)
+
+        assert [track.title for track in tracks] == ["A", "C"]
+        assert all(not track.is_resolved for track in tracks)
+
+    asyncio.run(run())
