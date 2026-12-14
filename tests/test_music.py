@@ -8,7 +8,15 @@ import pytest
 
 import config
 import utils
-from cogs.music import Music, MusicPlayer, Track, first_entry, track_from_entry
+from cogs.music import (
+    Music,
+    MusicPlayer,
+    Track,
+    first_entry,
+    track_from_entry,
+    track_from_flat_entry,
+    track_from_spotify_metadata,
+)
 
 
 def _track(title: str = "Lagu") -> Track:
@@ -399,6 +407,64 @@ def test_track_from_entry_without_webpage_url_uses_stream_url() -> None:
 def test_track_from_entry_rejects_missing_stream_url() -> None:
     assert track_from_entry({"title": "Lagu"}, "YouTube") is None
     assert track_from_entry({"url": ""}, "YouTube") is None
+
+
+def test_track_is_resolved_only_with_stream_url() -> None:
+    assert _track().is_resolved is True
+    pending = Track(title="Lagu", webpage_url="https://youtu.be/abc")
+
+    assert pending.is_resolved is False
+    assert pending.display_url == "https://youtu.be/abc"
+
+
+def test_track_from_flat_entry_builds_unresolved_youtube_track() -> None:
+    entry = {
+        "id": "abc123",
+        "title": "Lagu",
+        "duration": 180,
+        "uploader": "Channel",
+        "thumbnails": [
+            {"url": "https://img.example/kecil.jpg"},
+            {"url": "https://img.example/besar.jpg"},
+        ],
+    }
+
+    track = track_from_flat_entry(entry, "YouTube")
+
+    assert track is not None
+    assert track.is_resolved is False
+    assert track.url == ""
+    assert track.webpage_url == "https://www.youtube.com/watch?v=abc123"
+    assert track.query == utils.MusicQuery(
+        kind="youtube", value="https://www.youtube.com/watch?v=abc123"
+    )
+    assert track.duration_seconds == 180
+    assert track.uploader == "Channel"
+    assert track.thumbnail == "https://img.example/besar.jpg"
+
+
+def test_track_from_flat_entry_rejects_entry_without_id_or_url() -> None:
+    assert track_from_flat_entry({"title": "Lagu"}, "YouTube") is None
+
+
+def test_track_from_spotify_metadata_builds_lazy_search_track() -> None:
+    metadata = utils.SpotifyTrackMetadata(
+        title="Yellow",
+        artist="Coldplay",
+        duration_seconds=266,
+        thumbnail="https://img.example/cover.jpg",
+        track_id="4uLU6hMCjMI75M1A2tKUQC",
+    )
+
+    track = track_from_spotify_metadata(metadata)
+
+    assert track.is_resolved is False
+    assert track.title == "Yellow"
+    assert track.uploader == "Coldplay"
+    assert track.query == utils.MusicQuery(kind="search", value="Yellow Coldplay")
+    assert track.webpage_url == (
+        "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC"
+    )
 
 
 def test_ffmpeg_before_options_includes_user_agent() -> None:

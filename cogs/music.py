@@ -36,17 +36,23 @@ YDL_BASE_OPTIONS = {
 EMBED_COLOUR = discord.Color.from_rgb(0, 230, 64)
 
 
-@dataclass(frozen=True)
+@dataclass
 class Track:
-    """Satu lagu dalam antrean."""
+    """Satu lagu dalam antrean.
+
+    `url` kosong berarti stream belum di-resolve; `query` menyimpan cara
+    mendapatkannya saat giliran diputar.
+    """
 
     title: str
-    url: str
-    duration_seconds: int
+    url: str = ""
+    duration_seconds: int = 0
     webpage_url: str = ""
     uploader: str = "Unknown"
     thumbnail: str = ""
     http_headers: dict[str, str] = field(default_factory=dict)
+    query: Optional[utils.MusicQuery] = None
+    resolve_failed: bool = False
 
     @property
     def duration_text(self) -> str:
@@ -56,6 +62,11 @@ class Track:
     def display_url(self) -> str:
         """URL halaman lagu untuk ditampilkan; fallback ke URL stream."""
         return self.webpage_url or self.url
+
+    @property
+    def is_resolved(self) -> bool:
+        """True bila stream URL sudah tersedia untuk pemutaran."""
+        return bool(self.url)
 
 
 @dataclass
@@ -297,6 +308,87 @@ def track_from_entry(entry: dict[str, Any], source: str) -> Optional[Track]:
         uploader=str(entry.get("uploader") or source),
         thumbnail=str(entry.get("thumbnail") or ""),
         http_headers=http_headers,
+    )
+
+
+def _entry_thumbnail(entry: dict[str, Any]) -> str:
+    """Ambil thumbnail dari entri yt-dlp, termasuk daftar `thumbnails`."""
+    thumbnail = entry.get("thumbnail")
+    if isinstance(thumbnail, str) and thumbnail:
+        return thumbnail
+
+    thumbnails = entry.get("thumbnails")
+    if isinstance(thumbnails, list):
+        for item in reversed(thumbnails):
+            if isinstance(item, dict):
+                url = item.get("url")
+                if isinstance(url, str) and url:
+                    return url
+    return ""
+
+
+def track_from_flat_entry(
+    entry: dict[str, Any],
+    source: str,
+) -> Optional[Track]:
+    """Bangun `Track` belum resolved dari entri flat playlist yt-dlp."""
+    if not isinstance(entry, dict):
+        return None
+
+    webpage_url = ""
+    for key in ("webpage_url", "original_url"):
+        value = entry.get(key)
+        if isinstance(value, str) and value.startswith(("http://", "https://")):
+            webpage_url = value
+            break
+
+    if not webpage_url:
+        video_id = entry.get("id")
+        if isinstance(video_id, str) and video_id:
+            webpage_url = f"https://www.youtube.com/watch?v={video_id}"
+
+    if not webpage_url:
+        raw_url = entry.get("url")
+        if isinstance(raw_url, str) and raw_url.startswith(
+            ("http://", "https://")
+        ):
+            webpage_url = raw_url
+
+    if not webpage_url:
+        return None
+
+    try:
+        duration = int(entry.get("duration") or 0)
+    except (TypeError, ValueError):
+        duration = 0
+
+    return Track(
+        title=str(entry.get("title") or "Unknown"),
+        duration_seconds=duration,
+        webpage_url=webpage_url,
+        uploader=str(entry.get("uploader") or source),
+        thumbnail=_entry_thumbnail(entry),
+        query=utils.MusicQuery(kind="youtube", value=webpage_url),
+    )
+
+
+def track_from_spotify_metadata(metadata: utils.SpotifyTrackMetadata) -> Track:
+    """Bangun `Track` belum resolved dari metadata Spotify."""
+    webpage_url = (
+        config.SPOTIFY_TRACK_PAGE_URL.format(track_id=metadata.track_id)
+        if metadata.track_id
+        else ""
+    )
+    return Track(
+        title=metadata.title,
+        duration_seconds=metadata.duration_seconds,
+        webpage_url=webpage_url,
+        uploader=metadata.artist or "Spotify",
+        thumbnail=metadata.thumbnail,
+        query=utils.MusicQuery(
+            kind="search",
+            value=metadata.search_query,
+        ),
     )
 
 
