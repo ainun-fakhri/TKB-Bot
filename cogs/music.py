@@ -43,6 +43,7 @@ class Track:
     title: str
     url: str
     duration_seconds: int
+    webpage_url: str = ""
     uploader: str = "Unknown"
     thumbnail: str = ""
     http_headers: dict[str, str] = field(default_factory=dict)
@@ -50,6 +51,11 @@ class Track:
     @property
     def duration_text(self) -> str:
         return utils.format_duration(self.duration_seconds)
+
+    @property
+    def display_url(self) -> str:
+        """URL halaman lagu untuk ditampilkan; fallback ke URL stream."""
+        return self.webpage_url or self.url
 
 
 @dataclass
@@ -250,6 +256,50 @@ def first_entry(info: object) -> dict[str, Any] | None:
     return info
 
 
+def track_from_entry(entry: dict[str, Any], source: str) -> Optional[Track]:
+    """Bangun `Track` dari satu entri hasil yt-dlp.
+
+    `url` menyimpan URL stream langsung untuk pemutaran, sedangkan
+    `webpage_url` menyimpan halaman lagu yang bisa dibuka pengguna.
+    """
+    stream_url = entry.get("url")
+    if not isinstance(stream_url, str) or not stream_url:
+        return None
+
+    webpage_url = ""
+    for key in ("webpage_url", "original_url"):
+        value = entry.get(key)
+        if isinstance(value, str) and value.startswith(("http://", "https://")):
+            webpage_url = value
+            break
+
+    try:
+        duration = int(entry.get("duration") or 0)
+    except (TypeError, ValueError):
+        duration = 0
+
+    raw_headers = entry.get("http_headers")
+    http_headers = (
+        {
+            str(key): str(value)
+            for key, value in raw_headers.items()
+            if isinstance(key, str) and isinstance(value, str)
+        }
+        if isinstance(raw_headers, dict)
+        else {}
+    )
+
+    return Track(
+        title=str(entry.get("title") or "Unknown"),
+        url=stream_url,
+        duration_seconds=duration,
+        webpage_url=webpage_url,
+        uploader=str(entry.get("uploader") or source),
+        thumbnail=str(entry.get("thumbnail") or ""),
+        http_headers=http_headers,
+    )
+
+
 class Music(commands.Cog):
     """Command musik: YouTube, Spotify, dan SoundCloud dengan fallback."""
 
@@ -319,35 +369,11 @@ class Music(commands.Cog):
         if not entry:
             return None
 
-        stream_url = entry.get("url")
-        if not isinstance(stream_url, str) or not stream_url:
+        track = track_from_entry(entry, source)
+        if not track:
             log.warning("Hasil %s tidak punya URL stream: %s", source, query)
             return None
-
-        try:
-            duration = int(entry.get("duration") or 0)
-        except (TypeError, ValueError):
-            duration = 0
-
-        raw_headers = entry.get("http_headers")
-        http_headers = (
-            {
-                str(key): str(value)
-                for key, value in raw_headers.items()
-                if isinstance(key, str) and isinstance(value, str)
-            }
-            if isinstance(raw_headers, dict)
-            else {}
-        )
-
-        return Track(
-            title=str(entry.get("title") or "Unknown"),
-            url=stream_url,
-            duration_seconds=duration,
-            uploader=str(entry.get("uploader") or source),
-            thumbnail=str(entry.get("thumbnail") or ""),
-            http_headers=http_headers,
-        )
+        return track
 
     async def extract_youtube(self, query: str) -> Optional[Track]:
         """Ekstrak track dari YouTube via yt-dlp."""
@@ -1109,7 +1135,7 @@ class Music(commands.Cog):
             )
             embed = discord.Embed(
                 title="▶️ Sekarang diputar",
-                description=f"[{track.title}]({track.url})",
+                description=f"[{track.title}]({track.display_url})",
                 colour=EMBED_COLOUR,
             )
             embed.add_field(name="Durasi", value=track.duration_text, inline=True)
@@ -1225,7 +1251,7 @@ class Music(commands.Cog):
             if player.is_playing or player.is_paused:
                 embed = discord.Embed(
                     title="✅ Ditambahkan ke antrean",
-                    description=f"[{track.title}]({track.url})",
+                    description=f"[{track.title}]({track.display_url})",
                     colour=EMBED_COLOUR,
                 )
                 embed.add_field(name="Posisi", value=f"#{position}", inline=True)
@@ -1474,7 +1500,7 @@ class Music(commands.Cog):
             return
         embed = discord.Embed(
             title="▶️ Sekarang diputar",
-            description=f"[{player.current.title}]({player.current.url})",
+            description=f"[{player.current.title}]({player.current.display_url})",
             colour=EMBED_COLOUR,
         )
         embed.add_field(name="Durasi", value=player.current.duration_text, inline=True)

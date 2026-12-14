@@ -105,7 +105,7 @@ scripts/
 tests/
   test_utils.py    # test pytest untuk helper murni
   test_help.py     # test helper command help
-  test_music.py    # test klasifikasi input, metadata, fallback, antrean
+  test_music.py    # test klasifikasi input, metadata, fallback, antrean, tautan
 pyproject.toml     # dependency Poetry
 poetry.lock        # lockfile Poetry
 ```
@@ -144,6 +144,10 @@ command lengkap ada di tabel Command di atas.
 >play https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf
 >play https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M
 ```
+
+Embed "Sekarang diputar", "Ditambahkan ke antrean", dan `>np` menampilkan judul
+sebagai tautan ke halaman lagu (YouTube/SoundCloud), bukan URL stream langsung
+`googlevideo.com` yang dipakai bot untuk memutar audio.
 
 ### Playlist
 

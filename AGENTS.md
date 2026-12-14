@@ -345,6 +345,18 @@ Test coverage di test_music.py untuk klasifikasi playlist URL, ekstraksi, dan ed
   gagal memutar lagu, sehingga bot tidak tertinggal selamanya di voice channel.
 - Test regresi baru di `tests/test_music.py` untuk leave, channel kosong, dan idle disconnect.
 
+**Update 2026-12-14 (tautan lagu di embed)**:
+- Sebelumnya `Track.url` diisi URL stream langsung `yt-dlp` (`googlevideo.com/videoplayback...`),
+  sehingga judul di embed "Sekarang diputar", "Ditambahkan ke antrean", dan `>np` menaut ke
+  URL stream yang tidak bisa dibuka pengguna.
+- `Track` sekarang memisahkan `url` (stream untuk `FFmpegPCMAudio`) dan `webpage_url`
+  (halaman lagu dari `webpage_url`/`original_url` yt-dlp). Properti `display_url` memakai
+  `webpage_url` dengan fallback ke `url`.
+- Parsing entri yt-dlp dipindah ke helper murni `track_from_entry` di `cogs/music.py`;
+  embed memakai `display_url`, playback tetap memakai `url`.
+- Test baru di `tests/test_music.py` untuk `display_url`, parsing `track_from_entry`, dan
+  fallback saat `webpage_url` kosong.
+
 #### Rincian fitur musik
 
 Input: `>play <judul lagu | link YouTube | link Spotify | playlist YouTube | playlist Spotify>`
@@ -379,7 +391,7 @@ Playlist handling:
 | Prasyarat host | `ffmpeg` |
 | Cog | `cogs/music.py` dengan class `Music` dan `MusicPlayer` per guild |
 | Akses | semua member yang di voice channel yang sama |
-| Test | klasifikasi input, urutan fallback, parsing oEmbed/Web API, antrean, durasi, leave, idle/empty disconnect |
+| Test | klasifikasi input, urutan fallback, parsing oEmbed/Web API, antrean, durasi, tautan lagu (`display_url`/`track_from_entry`), leave, idle/empty disconnect |
 | Docs | README (musik, permission voice, runbook update `yt-dlp`, troubleshooting), AGENTS, `scripts/check_music.py` |
 | Tahap 1 | ✅ fondasi voice + YouTube + antrean (commit 0f4a452) |
 | Tahap 2 | ✅ fallback Spotify → SoundCloud, hardening, test |

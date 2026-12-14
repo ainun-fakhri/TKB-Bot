@@ -8,7 +8,7 @@ import pytest
 
 import config
 import utils
-from cogs.music import Music, MusicPlayer, Track, first_entry
+from cogs.music import Music, MusicPlayer, Track, first_entry, track_from_entry
 
 
 def _track(title: str = "Lagu") -> Track:
@@ -331,6 +331,64 @@ def test_resolve_track_spotify_retries_raw_query_after_metadata_failure(
 
     assert result is None
     assert calls["soundcloud"] == ["Yellow Coldplay", query.value]
+
+
+def test_track_display_url_prefers_webpage_url() -> None:
+    track = Track(
+        title="Lagu",
+        url="https://rr7---sn-x.googlevideo.com/videoplayback?itag=251",
+        webpage_url="https://www.youtube.com/watch?v=abc123",
+        duration_seconds=180,
+    )
+
+    assert track.display_url == "https://www.youtube.com/watch?v=abc123"
+
+
+def test_track_display_url_falls_back_to_stream_url() -> None:
+    track = Track(
+        title="Lagu",
+        url="https://example.com/stream",
+        duration_seconds=180,
+    )
+
+    assert track.display_url == "https://example.com/stream"
+
+
+def test_track_from_entry_keeps_stream_url_for_playback() -> None:
+    entry = {
+        "url": "https://rr7---sn-x.googlevideo.com/videoplayback?itag=251",
+        "webpage_url": "https://www.youtube.com/watch?v=abc123",
+        "title": "Lagu",
+        "duration": 180,
+        "uploader": "Channel",
+        "thumbnail": "https://i.ytimg.com/vi/abc123/hq.jpg",
+    }
+
+    track = track_from_entry(entry, "YouTube")
+
+    assert track is not None
+    assert track.url == entry["url"]
+    assert track.display_url == "https://www.youtube.com/watch?v=abc123"
+    assert track.title == "Lagu"
+    assert track.duration_seconds == 180
+
+
+def test_track_from_entry_without_webpage_url_uses_stream_url() -> None:
+    entry = {
+        "url": "https://example.com/stream",
+        "title": "Lagu",
+        "duration": 180,
+    }
+
+    track = track_from_entry(entry, "SoundCloud")
+
+    assert track is not None
+    assert track.display_url == "https://example.com/stream"
+
+
+def test_track_from_entry_rejects_missing_stream_url() -> None:
+    assert track_from_entry({"title": "Lagu"}, "YouTube") is None
+    assert track_from_entry({"url": ""}, "YouTube") is None
 
 
 def test_ffmpeg_before_options_includes_user_agent() -> None:
