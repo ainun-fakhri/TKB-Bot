@@ -105,6 +105,7 @@ def test_parse_spotify_oembed_payload_invalid(payload) -> None:
 def test_parse_spotify_track_payload() -> None:
     metadata = utils.parse_spotify_track_payload(
         {
+            "id": "abc123",
             "name": "Yellow",
             "duration_ms": 266_000,
             "artists": [{"name": "Coldplay"}],
@@ -116,6 +117,15 @@ def test_parse_spotify_track_payload() -> None:
     assert metadata.artist == "Coldplay"
     assert metadata.duration_seconds == 266
     assert metadata.thumbnail == "https://img.example/cover.jpg"
+    assert metadata.track_id == "abc123"
+
+
+def test_parse_spotify_track_payload_without_id_leaves_track_id_empty() -> None:
+    metadata = utils.parse_spotify_track_payload(
+        {"name": "Lagu", "artists": [{"name": "A"}]}
+    )
+
+    assert metadata.track_id == ""
 
 
 def test_parse_spotify_track_payload_joins_artists_and_tolerates_missing_image() -> None:
@@ -415,6 +425,8 @@ def test_music_config_values() -> None:
     assert config.MUSIC_MAX_TRACK_SECONDS == 600
     assert config.MUSIC_IDLE_DISCONNECT_SECONDS == 300
     assert config.MUSIC_DEFAULT_VOLUME == 100
+    assert config.MUSIC_PREFETCH_COUNT == 3
+    assert config.MUSIC_PLAYLIST_LIST_TIMEOUT_SECONDS == 20
     assert "{track_id}" in config.SPOTIFY_TRACK_API_URL
     assert "{track_id}" in config.SPOTIFY_TRACK_PAGE_URL
 

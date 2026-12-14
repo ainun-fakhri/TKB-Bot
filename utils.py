@@ -459,6 +459,7 @@ class SpotifyTrackMetadata:
     artist: str = ""
     duration_seconds: int = 0
     thumbnail: str = ""
+    track_id: str = ""
 
     @property
     def search_query(self) -> str:
@@ -570,11 +571,15 @@ def parse_spotify_track_payload(payload: object) -> SpotifyTrackMetadata:
                     thumbnail = image["url"].strip()
                     break
 
+    raw_track_id = payload.get("id")
+    track_id = raw_track_id.strip() if isinstance(raw_track_id, str) else ""
+
     return SpotifyTrackMetadata(
         title=title,
         artist=", ".join(artists),
         duration_seconds=duration_seconds,
         thumbnail=thumbnail,
+        track_id=track_id,
     )
 
 
