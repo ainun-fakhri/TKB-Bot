@@ -88,6 +88,13 @@ class MusicPlayer:
     manual_disconnect: bool = False
     last_text_channel: Optional[discord.abc.Messageable] = None
     connect_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
+    playback_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
+    prefetch_task: Optional[asyncio.Task] = field(default=None, repr=False)
+    resolve_tasks: dict[int, asyncio.Task] = field(
+        default_factory=dict, repr=False
+    )
+    preparing: Optional[Track] = None
+    drop_prepared_track: bool = False
 
     def add_to_queue(self, track: Track) -> int:
         """Tambah track ke antrean, kembalikan posisi."""
@@ -111,6 +118,12 @@ class MusicPlayer:
         self.playback_token += 1
         return self.playback_token
 
+    def cancel_prefetch(self) -> None:
+        """Batalkan penjadwal prefetch tanpa membatalkan resolve berjalan."""
+        if self.prefetch_task and not self.prefetch_task.done():
+            self.prefetch_task.cancel()
+        self.prefetch_task = None
+
     async def disconnect(self) -> None:
         """Putuskan voice dan bersihkan state.
 
@@ -118,7 +131,9 @@ class MusicPlayer:
         menganggap ini sebagai koneksi terputus tak terduga.
         """
         self.manual_disconnect = True
+        self.drop_prepared_track = True
         self.next_playback_token()
+        self.cancel_prefetch()
         self.cancel_idle_disconnect()
         self.cancel_empty_disconnect()
         self.cancel_reconnect()
@@ -159,8 +174,9 @@ class MusicPlayer:
         self.cancel_idle_disconnect()
         self.cancel_empty_disconnect()
         self.cancel_reconnect()
+        self.cancel_prefetch()
         self.next_playback_token()
-        interrupted = self.current
+        interrupted = None if self.preparing is not None else self.current
         self.voice_client = None
         self.current = None
         self.is_playing = False
@@ -801,6 +817,97 @@ class Music(commands.Cog):
             return await self.extract_soundcloud(query.value)
 
         return None
+
+    async def _resolve_stream_for(self, track: Track) -> Optional[Track]:
+        """Cari stream untuk track lazy dan isi metadata yang masih kosong."""
+        query = track.query or utils.MusicQuery(
+            kind="search",
+            value=track.webpage_url or track.title,
+        )
+
+        try:
+            resolved = await self.resolve_track(query)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Gagal resolve stream untuk '%s'", track.title)
+            resolved = None
+
+        if resolved is None:
+            track.resolve_failed = True
+            return None
+
+        track.url = resolved.url
+        track.http_headers = dict(resolved.http_headers)
+        if not track.webpage_url:
+            track.webpage_url = resolved.webpage_url
+        if not track.thumbnail:
+            track.thumbnail = resolved.thumbnail
+        if not track.uploader or track.uploader == "Unknown":
+            track.uploader = resolved.uploader
+        if track.duration_seconds <= 0:
+            track.duration_seconds = resolved.duration_seconds
+        return track
+
+    async def resolve_pending(
+        self,
+        player: MusicPlayer,
+        track: Track,
+    ) -> Optional[Track]:
+        """Resolve stream track sekali saja; pemanggil lain menunggu task sama."""
+        if track.is_resolved:
+            return track
+        if track.resolve_failed:
+            return None
+
+        key = id(track)
+        task = player.resolve_tasks.get(key)
+        if task is None:
+            task = asyncio.create_task(self._resolve_stream_for(track))
+            player.resolve_tasks[key] = task
+
+            def _cleanup(done: asyncio.Task, track_key: int = key) -> None:
+                if player.resolve_tasks.get(track_key) is done:
+                    player.resolve_tasks.pop(track_key, None)
+
+            task.add_done_callback(_cleanup)
+
+        return await task
+
+    def schedule_prefetch(self, player: MusicPlayer) -> None:
+        """Jadwalkan prefetch bila ada track lazy dan belum ada worker aktif."""
+        if player.prefetch_task and not player.prefetch_task.done():
+            return
+        if not any(
+            not track.is_resolved and not track.resolve_failed
+            for track in player.queue
+        ):
+            return
+
+        player.prefetch_task = asyncio.create_task(
+            self._prefetch_worker(player)
+        )
+
+    async def _prefetch_worker(self, player: MusicPlayer) -> None:
+        """Siapkan track-track terdepan secara sekuensial."""
+        current = asyncio.current_task()
+        try:
+            while True:
+                window = [
+                    track
+                    for track in player.queue[: config.MUSIC_PREFETCH_COUNT]
+                    if not track.is_resolved and not track.resolve_failed
+                ]
+                if not window:
+                    return
+                await asyncio.shield(
+                    self.resolve_pending(player, window[0])
+                )
+        except asyncio.CancelledError:
+            pass
+        finally:
+            if player.prefetch_task is current:
+                player.prefetch_task = None
 
     @staticmethod
     def ffmpeg_before_options(track: Track) -> str:

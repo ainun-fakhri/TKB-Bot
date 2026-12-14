@@ -1278,3 +1278,243 @@ def test_play_that_fails_to_resolve_schedules_idle_disconnect(
         assert player.idle_task is not None
 
     asyncio.run(run())
+
+
+# --- Resolve lazy dan prefetch ---------------------------------------------
+
+
+def test_resolve_pending_fills_stream_and_missing_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        cog = Music(client=None)  # type: ignore[arg-type]
+        player = MusicPlayer(guild_id=1, cog=cog)
+        pending = Track(
+            title="Lagu",
+            duration_seconds=0,
+            webpage_url="https://youtu.be/abc",
+            uploader="YouTube",
+            thumbnail="",
+            query=utils.MusicQuery(kind="youtube", value="https://youtu.be/abc"),
+        )
+        resolved = _track("Hasil")
+        resolved.duration_seconds = 200
+        resolved.thumbnail = "https://img.example/thumb.jpg"
+        resolved.webpage_url = "https://youtu.be/abc"
+        resolved.http_headers = {"User-Agent": "UA"}
+
+        async def fake_resolve(query):
+            return resolved
+
+        monkeypatch.setattr(cog, "resolve_track", fake_resolve)
+
+        result = await cog.resolve_pending(player, pending)
+
+        assert result is pending
+        assert pending.is_resolved is True
+        assert pending.duration_seconds == 200
+        assert pending.thumbnail == "https://img.example/thumb.jpg"
+        assert pending.http_headers == {"User-Agent": "UA"}
+        assert pending.uploader == "YouTube"
+
+    asyncio.run(run())
+
+
+def test_resolve_pending_dedupes_concurrent_requests(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        cog = Music(client=None)  # type: ignore[arg-type]
+        player = MusicPlayer(guild_id=1, cog=cog)
+        pending = Track(
+            title="Lagu",
+            query=utils.MusicQuery(kind="search", value="x"),
+        )
+        calls = 0
+
+        async def fake_resolve(query):
+            nonlocal calls
+            calls += 1
+            await asyncio.sleep(0.01)
+            return _track("Hasil")
+
+        monkeypatch.setattr(cog, "resolve_track", fake_resolve)
+
+        results = await asyncio.gather(
+            cog.resolve_pending(player, pending),
+            cog.resolve_pending(player, pending),
+        )
+
+        assert results == [pending, pending]
+        assert calls == 1
+        assert player.resolve_tasks == {}
+
+    asyncio.run(run())
+
+
+def test_resolve_pending_marks_failure_and_does_not_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        cog = Music(client=None)  # type: ignore[arg-type]
+        player = MusicPlayer(guild_id=1, cog=cog)
+        pending = Track(
+            title="Lagu",
+            query=utils.MusicQuery(kind="search", value="x"),
+        )
+        calls = 0
+
+        async def fake_resolve(query):
+            nonlocal calls
+            calls += 1
+            return None
+
+        monkeypatch.setattr(cog, "resolve_track", fake_resolve)
+
+        assert await cog.resolve_pending(player, pending) is None
+        assert pending.resolve_failed is True
+        assert await cog.resolve_pending(player, pending) is None
+        assert calls == 1
+
+    asyncio.run(run())
+
+
+def test_resolve_pending_cancelled_task_does_not_mark_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        cog = Music(client=None)  # type: ignore[arg-type]
+        player = MusicPlayer(guild_id=1, cog=cog)
+        pending = Track(
+            title="Lagu",
+            query=utils.MusicQuery(kind="search", value="x"),
+        )
+        started = asyncio.Event()
+
+        async def fake_resolve(query):
+            started.set()
+            await asyncio.sleep(10)
+
+        monkeypatch.setattr(cog, "resolve_track", fake_resolve)
+
+        task = asyncio.create_task(cog.resolve_pending(player, pending))
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+        assert pending.resolve_failed is False
+
+    asyncio.run(run())
+
+
+def test_prefetch_worker_prepares_limited_upcoming_tracks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        monkeypatch.setattr(config, "MUSIC_PREFETCH_COUNT", 2)
+        cog = Music(client=None)  # type: ignore[arg-type]
+        player = MusicPlayer(guild_id=1, cog=cog)
+        pending = [
+            Track(
+                title=str(index),
+                query=utils.MusicQuery(kind="search", value=str(index)),
+            )
+            for index in range(4)
+        ]
+        player.queue.extend(pending)
+
+        async def fake_resolve(query):
+            return _track(query.value)
+
+        monkeypatch.setattr(cog, "resolve_track", fake_resolve)
+
+        await cog._prefetch_worker(player)
+
+        assert [track.is_resolved for track in pending] == [
+            True,
+            True,
+            False,
+            False,
+        ]
+
+    asyncio.run(run())
+
+
+def test_prefetch_worker_skips_failed_track(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        monkeypatch.setattr(config, "MUSIC_PREFETCH_COUNT", 2)
+        cog = Music(client=None)  # type: ignore[arg-type]
+        player = MusicPlayer(guild_id=1, cog=cog)
+        failed = Track(title="Gagal", resolve_failed=True)
+        pending = Track(
+            title="Siap",
+            query=utils.MusicQuery(kind="search", value="siap"),
+        )
+        player.queue.extend([failed, pending])
+
+        async def fake_resolve(query):
+            return _track("Hasil")
+
+        monkeypatch.setattr(cog, "resolve_track", fake_resolve)
+
+        await cog._prefetch_worker(player)
+
+        assert pending.is_resolved is True
+
+    asyncio.run(run())
+
+
+def test_cancel_prefetch_leaves_running_resolve_alive(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        cog = Music(client=None)  # type: ignore[arg-type]
+        player = MusicPlayer(guild_id=1, cog=cog)
+        pending = Track(
+            title="Lagu",
+            query=utils.MusicQuery(kind="search", value="x"),
+        )
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def fake_resolve(query):
+            started.set()
+            await release.wait()
+            return _track("Hasil")
+
+        monkeypatch.setattr(cog, "resolve_track", fake_resolve)
+
+        player.queue.append(pending)
+        cog.schedule_prefetch(player)
+        await started.wait()
+        player.cancel_prefetch()
+        release.set()
+        await asyncio.sleep(0.02)
+
+        assert pending.is_resolved is True
+        assert player.prefetch_task is None
+        assert pending.resolve_failed is False
+
+    asyncio.run(run())
+
+
+def test_handle_disconnect_does_not_requeue_track_being_prepared() -> None:
+    guild = FakeGuild()
+    channel = FakeVoiceChannel(10, guild)
+    player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
+    player.voice_client = FakeVoiceClient(channel)
+    pending = Track(
+        title="Lagu",
+        query=utils.MusicQuery(kind="search", value="x"),
+    )
+    player.current = pending
+    player.preparing = pending
+
+    interrupted = player.handle_disconnect()
+
+    assert interrupted is None
+    assert player.queue == []
+    assert player.current is None
