@@ -397,10 +397,14 @@ Urutan sumber (single track):
 4. Jika semua gagal: error fallback
 
 Playlist handling:
-- **YouTube playlist**: `yt-dlp` dengan `ignoreerrors: True` (skip unavailable), skip >10 menit, retry 2x
-- **Spotify playlist**: Web API ekstrak metadata, resolve ke YouTube/SC per track, skip unavailable, retry 2x
-- Queue penuh (50 track): ekstraksi berhenti, sisa track tidak ditambah
-- Pesan summary: berapa track ditambah vs di-skip
+- **YouTube playlist**: satu request flat `yt-dlp` (`ignoreerrors: True`, `playlistend`),
+  durasi >10 menit dibuang, daftar langsung masuk antrean sebagai track lazy
+- **Spotify playlist**: Web API mengambil metadata sampai kapasitas tersisa; stream
+  di-resolve ke YouTube/SC saat giliran
+- Stream lagu di-resolve saat giliran (`resolve_pending`, dedupe per track), tiga lagu
+  berikutnya disiapkan prefetch sekuensial (`MUSIC_PREFETCH_COUNT`)
+- Queue penuh (50 track): playlist ditolak lebih dulu; sisa track tidak ditambah
+- Pesan summary: jumlah track ditambah dan jumlah dilewati
 
 | Item | Detail |
 |---|---|
@@ -411,7 +415,7 @@ Playlist handling:
 | Prasyarat host | `ffmpeg` |
 | Cog | `cogs/music.py` dengan class `Music` dan `MusicPlayer` per guild |
 | Akses | semua member yang di voice channel yang sama |
-| Test | klasifikasi input, urutan fallback, parsing oEmbed/Web API, antrean, durasi, tautan lagu (`display_url`/`track_from_entry`), leave, idle/empty disconnect |
+| Test | klasifikasi input, urutan fallback, parsing oEmbed/Web API, antrean, durasi, tautan lagu (`display_url`/`track_from_entry`), track lazy (`track_from_flat_entry`/`track_from_spotify_metadata`), resolve/prefetch, stop/disconnect saat menyiapkan, pagination Spotify, leave, idle/empty disconnect |
 | Docs | README (musik, permission voice, runbook update `yt-dlp`, troubleshooting), AGENTS, `scripts/check_music.py` |
 | Tahap 1 | ✅ fondasi voice + YouTube + antrean (commit 0f4a452) |
 | Tahap 2 | ✅ fallback Spotify → SoundCloud, hardening, test |
