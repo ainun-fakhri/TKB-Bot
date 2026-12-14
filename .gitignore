@@ -17,6 +17,9 @@ venv/
 # Logs
 *.log
 
+# Tooling state (superpowers)
+.superpowers/
+
 # Editor / OS
 .DS_Store
 .idea/
