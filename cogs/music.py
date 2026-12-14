@@ -1259,102 +1259,187 @@ class Music(commands.Cog):
         player: MusicPlayer,
         channel: discord.TextChannel,
     ) -> None:
-        """Putar track berikutnya dari antrean."""
-        if not player.queue:
-            player.is_playing = False
-            player.is_paused = False
-            player.current = None
-            player.schedule_idle_disconnect()
-            return
+        """Putar track berikutnya dari antrean (serial per player)."""
+        async with player.playback_lock:
+            await self._play_next_locked(player, channel)
 
-        player.cancel_idle_disconnect()
-        track = player.queue.pop(0)
-
-        if not player.voice_client or not player.voice_client.is_connected():
-            player.queue.insert(0, track)
-            player.is_playing = False
-            player.is_paused = False
-            player.current = None
-            await channel.send(
-                "❌ Bot terputus dari voice channel. Lagu tetap di antrean."
-            )
-            return
-
-        token = player.next_playback_token()
-        player.current = track
-        stderr_buffer = io.BytesIO()
-
-        try:
-            source = discord.FFmpegPCMAudio(
-                track.url,
-                before_options=self.ffmpeg_before_options(track),
-                options="-vn",
-                stderr=stderr_buffer,
-            )
-            source = discord.PCMVolumeTransformer(
-                source,
-                volume=player.volume / 100.0,
-            )
-            player.is_playing = True
-            player.is_paused = False
-
-            def after_play(error: Optional[Exception]) -> None:
-                if error:
-                    stderr_text = stderr_buffer.getvalue().decode(
-                        errors="replace"
-                    ).strip()
-                    log.error(
-                        "Playback error di guild %d untuk '%s': %s%s",
-                        player.guild_id,
-                        track.title,
-                        error,
-                        f" | ffmpeg: {stderr_text[-500:]}"
-                        if stderr_text
-                        else "",
-                    )
-                try:
-                    asyncio.run_coroutine_threadsafe(
-                        self._on_track_finished(player, token, channel),
-                        self.client.loop,
-                    )
-                except RuntimeError:
-                    log.debug("Event loop sudah berhenti; abaikan callback playback")
-
-            player.voice_client.play(source, after=after_play)
-            connection = getattr(player.voice_client, "_connection", None)
-            log.info(
-                "Memutar '%s' di guild %d (channel=%s, dave=%s, "
-                "can_encrypt=%s, is_playing=%s)",
-                track.title,
+    async def _play_next_locked(
+        self,
+        player: MusicPlayer,
+        channel: discord.TextChannel,
+    ) -> None:
+        """Loop pemutaran; pemanggil wajib memegang `playback_lock`."""
+        voice = player.voice_client
+        if voice is not None and voice.is_playing():
+            log.debug(
+                "play_next diabaikan: voice sudah memutar lagu lain di guild %d",
                 player.guild_id,
-                getattr(player.voice_client.channel, "name", "?"),
-                getattr(connection, "dave_protocol_version", "?"),
-                getattr(connection, "can_encrypt", "?"),
-                player.voice_client.is_playing(),
             )
-            embed = discord.Embed(
-                title="▶️ Sekarang diputar",
-                description=f"[{track.title}]({track.display_url})",
-                colour=EMBED_COLOUR,
-            )
-            embed.add_field(name="Durasi", value=track.duration_text, inline=True)
-            embed.add_field(name="Uploader", value=track.uploader, inline=True)
-            embed.add_field(
-                name="Antrean",
-                value=f"{len(player.queue)} track" if player.queue else "kosong",
-                inline=True,
-            )
-            if track.thumbnail:
-                embed.set_thumbnail(url=track.thumbnail)
-            await channel.send(embed=embed)
-        except Exception as e:
-            log.exception("Gagal putar track: %s", track.title)
-            await channel.send(
-                f"❌ Gagal memutar **{track.title}**: {str(e)[:100]}"
-            )
-            player.is_playing = False
-            player.current = None
-            await self.play_next(player, channel)
+            return
+
+        while player.queue:
+            player.cancel_idle_disconnect()
+            track = player.queue.pop(0)
+            resolved: Optional[Track] = track
+
+            if not track.is_resolved:
+                token = player.next_playback_token()
+                player.preparing = track
+                player.current = track
+                player.is_playing = False
+                player.is_paused = False
+                try:
+                    resolved = await self.resolve_pending(player, track)
+                finally:
+                    player.preparing = None
+
+                if token != player.playback_token:
+                    drop = player.drop_prepared_track
+                    player.drop_prepared_track = False
+                    player.current = None
+                    player.is_playing = False
+                    player.is_paused = False
+                    if drop:
+                        log.info(
+                            "Track '%s' dibuang saat disiapkan di guild %d",
+                            track.title,
+                            player.guild_id,
+                        )
+                        continue
+                    if (
+                        resolved is not None
+                        and len(player.queue) < config.MUSIC_MAX_QUEUE
+                    ):
+                        player.queue.insert(0, resolved)
+                    return
+
+                if resolved is None:
+                    player.current = None
+                    await channel.send(
+                        f"⚠️ Lewati **{track.title}**: tidak tersedia."
+                    )
+                    continue
+                track = resolved
+
+            if not utils.is_track_duration_allowed(
+                track.duration_seconds,
+                config.MUSIC_MAX_TRACK_SECONDS,
+            ):
+                player.current = None
+                player.is_playing = False
+                player.is_paused = False
+                await channel.send(
+                    "⚠️ Lewati "
+                    f"**{track.title}**: terlalu panjang "
+                    f"(max {utils.format_duration(config.MUSIC_MAX_TRACK_SECONDS)})."
+                )
+                continue
+
+            if not player.voice_client or not player.voice_client.is_connected():
+                if len(player.queue) < config.MUSIC_MAX_QUEUE:
+                    player.queue.insert(0, track)
+                player.is_playing = False
+                player.is_paused = False
+                player.current = None
+                await channel.send(
+                    "❌ Bot terputus dari voice channel. Lagu tetap di antrean."
+                )
+                return
+
+            token = player.next_playback_token()
+            player.current = track
+            stderr_buffer = io.BytesIO()
+
+            try:
+                source = discord.FFmpegPCMAudio(
+                    track.url,
+                    before_options=self.ffmpeg_before_options(track),
+                    options="-vn",
+                    stderr=stderr_buffer,
+                )
+                source = discord.PCMVolumeTransformer(
+                    source,
+                    volume=player.volume / 100.0,
+                )
+                player.is_playing = True
+                player.is_paused = False
+
+                def after_play(error: Optional[Exception]) -> None:
+                    if error:
+                        stderr_text = stderr_buffer.getvalue().decode(
+                            errors="replace"
+                        ).strip()
+                        log.error(
+                            "Playback error di guild %d untuk '%s': %s%s",
+                            player.guild_id,
+                            track.title,
+                            error,
+                            f" | ffmpeg: {stderr_text[-500:]}"
+                            if stderr_text
+                            else "",
+                        )
+                    try:
+                        asyncio.run_coroutine_threadsafe(
+                            self._on_track_finished(player, token, channel),
+                            self.client.loop,
+                        )
+                    except RuntimeError:
+                        log.debug(
+                            "Event loop sudah berhenti; "
+                            "abaikan callback playback"
+                        )
+
+                player.voice_client.play(source, after=after_play)
+                connection = getattr(player.voice_client, "_connection", None)
+                log.info(
+                    "Memutar '%s' di guild %d (channel=%s, dave=%s, "
+                    "can_encrypt=%s, is_playing=%s)",
+                    track.title,
+                    player.guild_id,
+                    getattr(player.voice_client.channel, "name", "?"),
+                    getattr(connection, "dave_protocol_version", "?"),
+                    getattr(connection, "can_encrypt", "?"),
+                    player.voice_client.is_playing(),
+                )
+                embed = discord.Embed(
+                    title="▶️ Sekarang diputar",
+                    description=f"[{track.title}]({track.display_url})",
+                    colour=EMBED_COLOUR,
+                )
+                embed.add_field(
+                    name="Durasi", value=track.duration_text, inline=True
+                )
+                embed.add_field(
+                    name="Uploader", value=track.uploader, inline=True
+                )
+                embed.add_field(
+                    name="Antrean",
+                    value=(
+                        f"{len(player.queue)} track"
+                        if player.queue
+                        else "kosong"
+                    ),
+                    inline=True,
+                )
+                if track.thumbnail:
+                    embed.set_thumbnail(url=track.thumbnail)
+                await channel.send(embed=embed)
+                self.schedule_prefetch(player)
+                return
+            except Exception as e:
+                log.exception("Gagal putar track: %s", track.title)
+                await channel.send(
+                    f"❌ Gagal memutar **{track.title}**: {str(e)[:100]}"
+                )
+                player.is_playing = False
+                player.is_paused = False
+                player.current = None
+                continue
+
+        player.is_playing = False
+        player.is_paused = False
+        player.current = None
+        player.schedule_idle_disconnect()
 
 
     async def _on_track_finished(
@@ -1447,7 +1532,11 @@ class Music(commands.Cog):
                 await ctx.send(f"❌ {str(e)}")
                 return
 
-            if player.is_playing or player.is_paused:
+            if (
+                player.is_playing
+                or player.is_paused
+                or player.preparing is not None
+            ):
                 embed = discord.Embed(
                     title="✅ Ditambahkan ke antrean",
                     description=f"[{track.title}]({track.display_url})",
@@ -1659,8 +1748,22 @@ class Music(commands.Cog):
     async def skip(self, ctx: commands.Context) -> None:
         player = self.get_player(ctx.guild)
         player.refresh_state()
-        if not (player.is_playing or player.is_paused or player.current):
+        if not (
+            player.is_playing
+            or player.is_paused
+            or player.current
+            or player.preparing
+        ):
             await ctx.send("❌ Tidak ada lagu yang diputar.")
+            return
+
+        if player.preparing is not None:
+            player.drop_prepared_track = True
+            player.next_playback_token()
+            player.current = None
+            player.is_playing = False
+            player.is_paused = False
+            await ctx.send("⏭️ Lagu dilewati.")
             return
 
         player.next_playback_token()
@@ -1676,11 +1779,19 @@ class Music(commands.Cog):
     async def stop(self, ctx: commands.Context) -> None:
         player = self.get_player(ctx.guild)
         player.refresh_state()
-        if not (player.is_playing or player.is_paused or player.current):
+        if not (
+            player.is_playing
+            or player.is_paused
+            or player.current
+            or player.preparing
+        ):
             await ctx.send("❌ Tidak ada lagu yang diputar.")
             return
 
+        if player.preparing is not None:
+            player.drop_prepared_track = True
         player.next_playback_token()
+        player.cancel_prefetch()
         if player.voice_client:
             player.voice_client.stop()
         player.queue.clear()
@@ -1703,11 +1814,13 @@ class Music(commands.Cog):
             colour=EMBED_COLOUR,
         )
         embed.add_field(name="Durasi", value=player.current.duration_text, inline=True)
-        embed.add_field(
-            name="Status",
-            value="⏸️ Dijeda" if player.is_paused else "▶️ Diputar",
-            inline=True,
-        )
+        if player.preparing is not None:
+            status = "⏳ Menyiapkan"
+        elif player.is_paused:
+            status = "⏸️ Dijeda"
+        else:
+            status = "▶️ Diputar"
+        embed.add_field(name="Status", value=status, inline=True)
         if player.current.thumbnail:
             embed.set_thumbnail(url=player.current.thumbnail)
         await ctx.send(embed=embed)

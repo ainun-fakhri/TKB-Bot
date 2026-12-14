@@ -1518,3 +1518,199 @@ def test_handle_disconnect_does_not_requeue_track_being_prepared() -> None:
     assert interrupted is None
     assert player.queue == []
     assert player.current is None
+
+
+# --- Playback lazy, lock, dan kontrol saat menyiapkan ----------------------
+
+
+def test_play_next_skips_failed_track_and_plays_next() -> None:
+    async def run() -> None:
+        guild, channel, _, cog, player = _voice_setup()
+        voice = FakeVoiceClient(channel)
+        player.voice_client = voice
+        failed = Track(title="Gagal", resolve_failed=True)
+        good = _track("Bagus")
+        player.queue.extend([failed, good])
+        text = FakeTextChannel()
+
+        await cog.play_next(player, text)
+
+        assert voice.playing is True
+        assert player.current is good
+        assert any("Lewati" in str(message) for message in text.messages)
+
+    asyncio.run(run())
+
+
+def test_play_next_skips_track_over_duration_limit_after_resolve(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, channel, _, cog, player = _voice_setup()
+        player.voice_client = FakeVoiceClient(channel)
+        pending = Track(
+            title="Panjang",
+            duration_seconds=700,
+            query=utils.MusicQuery(kind="search", value="x"),
+        )
+        good = _track("Bagus")
+        player.queue.extend([pending, good])
+
+        async def fake_resolve(p, track):
+            return track
+
+        monkeypatch.setattr(cog, "resolve_pending", fake_resolve)
+
+        await cog.play_next(player, FakeTextChannel())
+
+        assert player.current is good
+
+    asyncio.run(run())
+
+
+def test_play_next_schedules_prefetch_after_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, channel, _, cog, player = _voice_setup()
+        player.voice_client = FakeVoiceClient(channel)
+        player.queue.append(_track("Lagu"))
+        scheduled = []
+        monkeypatch.setattr(
+            cog, "schedule_prefetch", lambda p: scheduled.append(p)
+        )
+
+        await cog.play_next(player, FakeTextChannel())
+
+        assert scheduled == [player]
+
+    asyncio.run(run())
+
+
+def test_play_next_is_serialized_by_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, channel, _, cog, player = _voice_setup()
+        voice = FakeVoiceClient(channel)
+        player.voice_client = voice
+        player.queue.extend([_track("a"), _track("b")])
+        played: list[str] = []
+        original = voice.play
+
+        def play(source, *, after=None) -> None:
+            played.append(player.current.title)
+            original(source, after=after)
+
+        monkeypatch.setattr(voice, "play", play)
+
+        await asyncio.gather(
+            cog.play_next(player, FakeTextChannel()),
+            cog.play_next(player, FakeTextChannel()),
+        )
+
+        assert played == ["a"]
+        assert [track.title for track in player.queue] == ["b"]
+
+    asyncio.run(run())
+
+
+def test_skip_during_prepare_drops_pending_track(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, channel, ctx, cog, player = _voice_setup()
+        cog.players[ctx.guild.id] = player
+        player.voice_client = FakeVoiceClient(channel)
+        pending = Track(
+            title="A",
+            query=utils.MusicQuery(kind="search", value="a"),
+        )
+        player.queue.extend([pending, _track("B")])
+        player.preparing = pending
+        player.current = pending
+        called = []
+
+        async def fake_play_next(p, c):
+            called.append((p, c))
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.skip.callback(cog, ctx)
+
+        assert player.drop_prepared_track is True
+        assert player.current is None
+        assert called == []
+
+    asyncio.run(run())
+
+
+def test_stop_during_prepare_marks_prepared_track_dropped() -> None:
+    async def run() -> None:
+        _, channel, ctx, cog, player = _voice_setup()
+        cog.players[ctx.guild.id] = player
+        player.voice_client = FakeVoiceClient(channel)
+        pending = Track(
+            title="A",
+            query=utils.MusicQuery(kind="search", value="a"),
+        )
+        player.preparing = pending
+        player.current = pending
+        player.queue.append(pending)
+
+        await cog.stop.callback(cog, ctx)
+
+        assert player.drop_prepared_track is True
+        assert player.queue == []
+        assert player.current is None
+
+    asyncio.run(run())
+
+
+def test_play_during_prepare_only_enqueues(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, channel, ctx, cog, player = _voice_setup()
+        cog.players[ctx.guild.id] = player
+        player.voice_client = FakeVoiceClient(channel)
+        pending = Track(
+            title="A",
+            query=utils.MusicQuery(kind="search", value="a"),
+        )
+        player.preparing = pending
+        player.current = pending
+        called = []
+
+        async def fake_play_next(p, c):
+            called.append((p, c))
+
+        async def fake_resolve(query):
+            return _track("Baru")
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+        monkeypatch.setattr(cog, "resolve_track", fake_resolve)
+
+        await cog.play.callback(cog, ctx, query="lagu baru")
+
+        assert called == []
+        assert [track.title for track in player.queue] == ["Baru"]
+
+    asyncio.run(run())
+
+
+def test_nowplaying_shows_preparing_status() -> None:
+    async def run() -> None:
+        _, channel, ctx, cog, player = _voice_setup()
+        cog.players[ctx.guild.id] = player
+        player.voice_client = FakeVoiceClient(channel)
+        pending = Track(title="A", webpage_url="https://youtu.be/a")
+        player.preparing = pending
+        player.current = pending
+
+        await cog.nowplaying.callback(cog, ctx)
+
+        embed = ctx.channel.messages[-1]
+        assert any(field.value == "⏳ Menyiapkan" for field in embed.fields)
+
+    asyncio.run(run())
