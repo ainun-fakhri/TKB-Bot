@@ -131,7 +131,7 @@ class MusicPlayer:
         menganggap ini sebagai koneksi terputus tak terduga.
         """
         self.manual_disconnect = True
-        self.drop_prepared_track = True
+        self.drop_prepared_track = self.preparing is not None
         self.next_playback_token()
         self.cancel_prefetch()
         self.cancel_idle_disconnect()
@@ -491,13 +491,14 @@ class Music(commands.Cog):
         self,
         playlist_id: str,
         limit: int,
-    ) -> list[Track]:
+    ) -> tuple[list[Track], int]:
         """Ambil daftar lagu playlist YouTube sebagai track lazy.
 
         Satu request flat saja; stream tiap lagu di-resolve saat giliran.
+        Kembalikan track yang siap diantrekan dan jumlah entri yang dilewati.
         """
         if limit <= 0:
-            return []
+            return [], 0
 
         playlist_url = f"https://www.youtube.com/playlist?list={playlist_id}"
         options_list = {
@@ -507,59 +508,66 @@ class Music(commands.Cog):
             "quiet": True,
             "no_warnings": True,
             "extract_flat": "in_playlist",
+            "playlistend": limit,
             "js_runtimes": self.ydl_js_runtimes(),
         }
 
         try:
-            info = await asyncio.wait_for(
-                asyncio.to_thread(
-                    YoutubeDL(options_list).extract_info,
-                    playlist_url,
-                    download=False,
-                ),
-                timeout=config.MUSIC_PLAYLIST_LIST_TIMEOUT_SECONDS,
-            )
+            with YoutubeDL(options_list) as ydl:
+                info = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        ydl.extract_info,
+                        playlist_url,
+                        download=False,
+                    ),
+                    timeout=config.MUSIC_PLAYLIST_LIST_TIMEOUT_SECONDS,
+                )
         except (DownloadError, asyncio.TimeoutError):
             log.warning(
                 "Gagal ambil daftar playlist YouTube: %s", playlist_id
             )
-            return []
+            return [], 0
         except Exception:
             log.exception(
                 "Error tak terduga saat ambil daftar playlist YouTube: %s",
                 playlist_id,
             )
-            return []
+            return [], 0
 
         if not isinstance(info, dict):
-            return []
+            return [], 0
 
         entries = info.get("entries")
         if not isinstance(entries, list):
-            return []
+            return [], 0
 
         tracks: list[Track] = []
+        skipped = 0
         for entry in entries:
             if not isinstance(entry, dict):
+                skipped += 1
                 continue
             track = track_from_flat_entry(entry, "YouTube")
             if track is None:
+                skipped += 1
                 continue
             if not utils.is_track_duration_allowed(
                 track.duration_seconds,
                 config.MUSIC_MAX_TRACK_SECONDS,
             ):
+                skipped += 1
                 continue
             tracks.append(track)
             if len(tracks) >= limit:
                 break
 
         log.info(
-            "Playlist YouTube %s: %d track siap diantrekan",
+            "Playlist YouTube %s: %d track siap diantrekan, %d dilewati",
             playlist_id,
             len(tracks),
+            skipped,
         )
-        return tracks
+        return tracks, skipped
 
     async def extract_soundcloud(self, query: str) -> Optional[Track]:
         """Ekstrak track dari SoundCloud via yt-dlp."""
@@ -569,10 +577,14 @@ class Music(commands.Cog):
         self,
         playlist_id: str,
         limit: int,
-    ) -> list[utils.SpotifyTrackMetadata]:
-        """Ambil metadata track playlist Spotify sampai `limit` track."""
+    ) -> tuple[list[utils.SpotifyTrackMetadata], int]:
+        """Ambil metadata playlist Spotify sampai `limit` track.
+
+        Kembalikan metadata yang siap diantrekan dan jumlah entri yang
+        dilewati (unavailable, terlalu panjang, atau tidak valid).
+        """
         if limit <= 0:
-            return []
+            return [], 0
 
         token = await self._get_spotify_token()
         if not token or not self.session:
@@ -580,9 +592,10 @@ class Music(commands.Cog):
                 "Spotify credential tidak tersedia untuk playlist %s",
                 playlist_id,
             )
-            return []
+            return [], 0
 
         tracks_metadata: list[utils.SpotifyTrackMetadata] = []
+        skipped = 0
         offset = 0
         page_size = 50
 
@@ -627,14 +640,17 @@ class Music(commands.Cog):
 
             for item in items:
                 if not isinstance(item, dict):
+                    skipped += 1
                     continue
 
                 track_obj = item.get("track")
                 if not isinstance(track_obj, dict):
+                    skipped += 1
                     continue
 
                 # Skip track unavailable (is_playable=False)
                 if track_obj.get("is_playable") is False:
+                    skipped += 1
                     log.debug(
                         "Skip Spotify track unavailable: %s",
                         track_obj.get("name", "Unknown"),
@@ -653,6 +669,7 @@ class Music(commands.Cog):
                     duration_seconds = 0
 
                 if duration_seconds > config.MUSIC_MAX_TRACK_SECONDS:
+                    skipped += 1
                     log.debug(
                         "Skip Spotify track terlalu panjang: %s (%d detik)",
                         track_obj.get("name", "Unknown"),
@@ -665,6 +682,7 @@ class Music(commands.Cog):
                     metadata = utils.parse_spotify_track_payload(track_obj)
                     tracks_metadata.append(metadata)
                 except ValueError:
+                    skipped += 1
                     log.debug(
                         "Skip track Spotify tidak valid: %s",
                         track_obj.get("name", "Unknown"),
@@ -672,16 +690,16 @@ class Music(commands.Cog):
                     continue
 
                 if len(tracks_metadata) >= limit:
-                    return tracks_metadata
+                    return tracks_metadata, skipped
 
             # Pagination
             next_url = payload.get("next")
             if not isinstance(next_url, str) or not next_url:
                 break
 
-            offset += page_size
+            offset += len(items)
 
-        return tracks_metadata
+        return tracks_metadata, skipped
 
     @staticmethod
     def spotify_credentials() -> Optional[tuple[str, str]]:
@@ -907,6 +925,10 @@ class Music(commands.Cog):
                 )
         except asyncio.CancelledError:
             pass
+        except Exception:
+            log.exception(
+                "Prefetch gagal di guild %d", player.guild_id
+            )
         finally:
             if player.prefetch_task is current:
                 player.prefetch_task = None
@@ -1153,7 +1175,11 @@ class Music(commands.Cog):
         interrupted = player.handle_disconnect()
         target = player.last_text_channel
 
-        if interrupted is None and not player.queue:
+        if (
+            interrupted is None
+            and not player.queue
+            and player.preparing is None
+        ):
             await self._notify(target, "⚠️ Koneksi voice terputus.")
             return
 
@@ -1221,7 +1247,7 @@ class Music(commands.Cog):
 
         target = player.last_text_channel
         for attempt in range(1, config.MUSIC_VOICE_RECONNECT_ATTEMPTS + 1):
-            if not player.queue:
+            if not player.queue and player.preparing is None:
                 return
             await asyncio.sleep(
                 config.MUSIC_VOICE_RECONNECT_BACKOFF_SECONDS * attempt
@@ -1286,6 +1312,7 @@ class Music(commands.Cog):
 
             if not track.is_resolved:
                 token = player.next_playback_token()
+                player.drop_prepared_track = False
                 player.preparing = track
                 player.current = track
                 player.is_playing = False
@@ -1315,7 +1342,7 @@ class Music(commands.Cog):
                         player.queue.insert(0, resolved)
                     return
 
-                if resolved is None:
+                if resolved is None or not resolved.is_resolved:
                     player.current = None
                     await channel.send(
                         f"⚠️ Lewati **{track.title}**: tidak tersedia."
@@ -1573,8 +1600,9 @@ class Music(commands.Cog):
         await ctx.send("⏳ Memuat daftar playlist...")
 
         tracks: list[Track] = []
+        skipped = 0
         for attempt in range(1, 3):
-            tracks = await self.fetch_youtube_playlist(
+            tracks, skipped = await self.fetch_youtube_playlist(
                 playlist_id, remaining
             )
             if tracks or attempt >= 2:
@@ -1619,11 +1647,12 @@ class Music(commands.Cog):
             value=f"{len(player.queue)} / {config.MUSIC_MAX_QUEUE}",
             inline=True,
         )
-        if len(tracks) >= remaining:
+        total_skipped = skipped + (len(tracks) - added)
+        if total_skipped > 0:
             embed.add_field(
-                name="⚠️ Pembatasan",
-                value="Batas kapasitas antrean tercapai",
-                inline=False,
+                name="Dilewati",
+                value=str(total_skipped),
+                inline=True,
             )
         await ctx.send(embed=embed)
 
@@ -1654,8 +1683,9 @@ class Music(commands.Cog):
         await ctx.send("⏳ Memuat daftar playlist...")
 
         metadata_list: list[utils.SpotifyTrackMetadata] = []
+        skipped = 0
         for attempt in range(1, 3):
-            metadata_list = await self.extract_spotify_playlist(
+            metadata_list, skipped = await self.extract_spotify_playlist(
                 playlist_id, remaining
             )
             if metadata_list or attempt >= 2:
@@ -1710,11 +1740,12 @@ class Music(commands.Cog):
             value=f"{len(player.queue)} / {config.MUSIC_MAX_QUEUE}",
             inline=True,
         )
-        if len(metadata_list) >= remaining:
+        total_skipped = skipped + (len(tracks) - added)
+        if total_skipped > 0:
             embed.add_field(
-                name="⚠️ Pembatasan",
-                value="Batas kapasitas antrean tercapai",
-                inline=False,
+                name="Dilewati",
+                value=str(total_skipped),
+                inline=True,
             )
         await ctx.send(embed=embed)
 

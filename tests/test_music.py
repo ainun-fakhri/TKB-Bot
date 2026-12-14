@@ -19,6 +19,22 @@ from cogs.music import (
 )
 
 
+class _FakePCMAudio(discord.AudioSource):
+    """Pengganti FFmpegPCMAudio agar test tidak menjalankan proses ffmpeg."""
+
+    def __init__(self, source, **kwargs) -> None:
+        self.source = source
+
+    def read(self) -> bytes:
+        return b""
+
+
+@pytest.fixture(autouse=True)
+def _no_ffmpeg(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cegah test menyentuh ffmpeg atau jaringan lewat konstruktor audio."""
+    monkeypatch.setattr("cogs.music.discord.FFmpegPCMAudio", _FakePCMAudio)
+
+
 def _track(title: str = "Lagu") -> Track:
     return Track(
         title=title,
@@ -546,6 +562,7 @@ class FakeVoiceClient:
         self.disconnect_forces: list[bool] = []
         self.playing = False
         self.paused = False
+        self.play_calls = 0
         self.wait_result = True
         self._connection = _FakeConnection(state)
 
@@ -593,6 +610,7 @@ class FakeVoiceClient:
         self.paused = False
 
     def play(self, source, *, after=None) -> None:
+        self.play_calls += 1
         self.playing = True
 
 
@@ -1740,7 +1758,7 @@ def test_play_youtube_playlist_enqueues_lazy_tracks_without_resolving(
 
         async def fake_fetch(playlist_id, limit):
             assert limit == config.MUSIC_MAX_QUEUE
-            return lazy
+            return lazy, 2
 
         async def fake_resolve(query):
             resolved_calls.append(query)
@@ -1758,6 +1776,8 @@ def test_play_youtube_playlist_enqueues_lazy_tracks_without_resolving(
         assert [track.title for track in player.queue] == ["A", "B"]
         assert resolved_calls == []
         assert started == [ctx.channel]
+        embed = ctx.channel.messages[-1]
+        assert any(field.name == "Dilewati" and field.value == "2" for field in embed.fields)
 
     asyncio.run(run())
 
@@ -1781,7 +1801,7 @@ def test_play_spotify_playlist_builds_lazy_tracks_without_resolving(
 
         async def fake_extract(playlist_id, limit):
             assert limit == config.MUSIC_MAX_QUEUE
-            return metadata
+            return metadata, 1
 
         async def fake_resolve(query):
             resolved_calls.append(query)
@@ -1800,6 +1820,8 @@ def test_play_spotify_playlist_builds_lazy_tracks_without_resolving(
         assert all(not track.is_resolved for track in player.queue)
         assert resolved_calls == []
         assert started == [ctx.channel]
+        embed = ctx.channel.messages[-1]
+        assert any(field.name == "Dilewati" and field.value == "1" for field in embed.fields)
 
     asyncio.run(run())
 
@@ -1844,9 +1866,196 @@ def test_fetch_youtube_playlist_uses_flat_entries_and_filters_duration(
 
         monkeypatch.setattr("cogs.music.YoutubeDL.extract_info", fake_extract)
 
-        tracks = await cog.fetch_youtube_playlist("PL123", 10)
+        tracks, skipped = await cog.fetch_youtube_playlist("PL123", 10)
 
         assert [track.title for track in tracks] == ["A", "C"]
+        assert skipped == 1
         assert all(not track.is_resolved for track in tracks)
+
+    asyncio.run(run())
+
+
+class _FakeSpotifyResponse:
+    def __init__(self, payload: dict) -> None:
+        self.status = 200
+        self._payload = payload
+
+    async def json(self) -> dict:
+        return self._payload
+
+    async def __aenter__(self) -> "_FakeSpotifyResponse":
+        return self
+
+    async def __aexit__(self, *args) -> bool:
+        return False
+
+
+class _FakeSpotifySession:
+    """Session palsu yang memilih halaman berdasarkan parameter offset."""
+
+    def __init__(self, pages: dict[int, dict]) -> None:
+        self.pages = pages
+        self.offsets: list[int] = []
+
+    def get(self, url: str, *, headers=None, params=None):
+        offset = int(params["offset"])
+        self.offsets.append(offset)
+        return _FakeSpotifyResponse(self.pages[offset])
+
+
+def _spotify_item(title: str, duration_ms: int) -> dict:
+    return {
+        "track": {
+            "id": f"id-{title}",
+            "name": title,
+            "duration_ms": duration_ms,
+            "artists": [{"name": "Artis"}],
+        }
+    }
+
+
+def test_extract_spotify_playlist_advances_offset_by_returned_items(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        cog = Music(client=None)  # type: ignore[arg-type]
+        long_page = {
+            "items": [
+                _spotify_item(f"Panjang{index}", 700_000) for index in range(10)
+            ],
+            "next": "https://api.spotify.com/next",
+        }
+        valid_page = {
+            "items": [
+                _spotify_item(f"Lagu{index}", 180_000) for index in range(5)
+            ],
+            "next": None,
+        }
+        session = _FakeSpotifySession({0: long_page, 10: valid_page})
+        cog.session = session  # type: ignore[assignment]
+
+        async def fake_token() -> str:
+            return "token"
+
+        monkeypatch.setattr(cog, "_get_spotify_token", fake_token)
+
+        metadata, skipped = await cog.extract_spotify_playlist("pl", 10)
+
+        assert session.offsets == [0, 10]
+        assert [item.title for item in metadata] == [
+            f"Lagu{index}" for index in range(5)
+        ]
+        assert skipped == 10
+
+    asyncio.run(run())
+
+
+# --- Regresi: stop/disconnect saat track sedang disiapkan ------------------
+
+
+def test_stop_during_resolve_does_not_start_audio(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, channel, ctx, cog, player = _voice_setup()
+        cog.players[ctx.guild.id] = player
+        voice = FakeVoiceClient(channel)
+        player.voice_client = voice
+        pending = Track(
+            title="A", query=utils.MusicQuery(kind="search", value="a")
+        )
+        player.queue.extend([pending, _track("B")])
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def fake_resolve(p, track):
+            started.set()
+            await release.wait()
+            return track
+
+        monkeypatch.setattr(cog, "resolve_pending", fake_resolve)
+
+        playback = asyncio.create_task(cog.play_next(player, ctx.channel))
+        await started.wait()
+        await cog.stop.callback(cog, ctx)
+        release.set()
+        await playback
+
+        assert voice.play_calls == 0
+        assert player.queue == []
+        assert player.current is None
+
+    asyncio.run(run())
+
+
+def test_disconnect_during_resolve_requeues_track_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, channel, _, cog, player = _voice_setup()
+        voice = FakeVoiceClient(channel)
+        player.voice_client = voice
+        pending = Track(
+            title="A", query=utils.MusicQuery(kind="search", value="a")
+        )
+        player.queue.extend([pending, _track("B")])
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def fake_resolve(p, track):
+            started.set()
+            await release.wait()
+            return track
+
+        monkeypatch.setattr(cog, "resolve_pending", fake_resolve)
+
+        playback = asyncio.create_task(
+            cog.play_next(player, FakeTextChannel())
+        )
+        await started.wait()
+        interrupted = player.handle_disconnect()
+        release.set()
+        await playback
+
+        assert interrupted is None
+        assert [track.title for track in player.queue] == ["A", "B"]
+        assert voice.play_calls == 0
+
+    asyncio.run(run())
+
+
+def test_disconnect_while_idle_does_not_leave_stale_drop_flag() -> None:
+    async def run() -> None:
+        player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
+
+        await player.disconnect()
+
+        assert player.drop_prepared_track is False
+
+    asyncio.run(run())
+
+
+def test_play_next_skips_track_that_stays_unresolved(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, channel, _, cog, player = _voice_setup()
+        voice = FakeVoiceClient(channel)
+        player.voice_client = voice
+        pending = Track(
+            title="A", query=utils.MusicQuery(kind="search", value="a")
+        )
+        player.queue.append(pending)
+        text = FakeTextChannel()
+
+        async def fake_resolve(p, track):
+            return track
+
+        monkeypatch.setattr(cog, "resolve_pending", fake_resolve)
+
+        await cog.play_next(player, text)
+
+        assert voice.play_calls == 0
+        assert any("tidak tersedia" in str(message) for message in text.messages)
 
     asyncio.run(run())
