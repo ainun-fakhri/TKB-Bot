@@ -292,7 +292,3 @@ poetry run pytest
 Test musik memakai `AudioSource` palsu, jadi `pytest` tidak membutuhkan
 `ffmpeg` dan tidak membuka koneksi jaringan. `ffmpeg` hanya diperlukan saat
 bot benar-benar memutar audio.
-
-## Catatan migrasi dari Replit
-
-Konfigurasi khusus Replit (`.replit`, `replit.nix`, `.config/`, `keep_alive.py`) sudah dihapus. Bot sekarang dijalankan langsung sebagai proses Python biasa; tidak perlu Flask keep-alive atau port 8080.
