@@ -2059,3 +2059,50 @@ def test_play_next_skips_track_that_stays_unresolved(
         assert any("tidak tersedia" in str(message) for message in text.messages)
 
     asyncio.run(run())
+
+
+def test_recover_voice_resumes_queue_after_self_heal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player = _voice_setup()
+        player.last_text_channel = ctx.channel
+        player.queue.append(_track("A"))
+        healed = FakeVoiceClient(channel)
+        guild.voice_client = healed
+        started = []
+
+        async def fake_play_next(p, c):
+            started.append((p, c))
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog._recover_voice(player, guild, channel)
+
+        assert player.voice_client is healed
+        assert started == [(player, ctx.channel)]
+
+    asyncio.run(run())
+
+
+def test_recover_voice_resumes_track_being_prepared(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player = _voice_setup()
+        player.last_text_channel = ctx.channel
+        player.preparing = Track(title="A")
+        healed = FakeVoiceClient(channel)
+        guild.voice_client = healed
+        started = []
+
+        async def fake_play_next(p, c):
+            started.append((p, c))
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog._recover_voice(player, guild, channel)
+
+        assert started == [(player, ctx.channel)]
+
+    asyncio.run(run())

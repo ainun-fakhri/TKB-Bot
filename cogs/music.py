@@ -1240,6 +1240,11 @@ class Music(commands.Cog):
                     "discord.py memulihkan voice di guild %d",
                     player.guild_id,
                 )
+                target = player.last_text_channel
+                if target is not None and (
+                    player.queue or player.preparing is not None
+                ):
+                    await self.play_next(player, target)
                 return
             if voice is None or loop.time() >= deadline:
                 break
