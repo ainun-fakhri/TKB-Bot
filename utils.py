@@ -590,6 +590,11 @@ def is_track_duration_allowed(seconds: int, max_seconds: int) -> bool:
     return seconds <= 0 or seconds <= max_seconds
 
 
+def required_skip_votes(human_count: int) -> int:
+    """Jumlah vote skip yang dibutuhkan: mayoritas ketat, minimal 1."""
+    return max(1, human_count // 2 + 1)
+
+
 def group_help_entries(
     entries: Sequence[HelpEntry],
     order: Sequence[str],
