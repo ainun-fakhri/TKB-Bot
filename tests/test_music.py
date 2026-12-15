@@ -769,6 +769,19 @@ def _skip_vote_setup(requester_id, member_ids):
     return guild, channel, ctx, cog, player, track
 
 
+def _lifecycle_setup():
+    """Setup untuk test dengan on_voice_state_update (client punya user.id=99)."""
+    guild = FakeGuild()
+    channel = FakeVoiceChannel(10, guild)
+    ctx = FakeContext(guild, channel)
+    cog = Music(client=SimpleNamespace(user=SimpleNamespace(id=99)))
+    player = MusicPlayer(guild_id=guild.id, cog=cog)
+    text = FakeTextChannel()
+    player.last_text_channel = text
+    cog.players[guild.id] = player
+    return guild, channel, ctx, cog, player, text
+
+
 def test_ensure_voice_connects_when_guild_has_no_voice_client() -> None:
     async def run() -> None:
         guild, channel, ctx, cog, player = _voice_setup()
@@ -2560,5 +2573,177 @@ def test_forceskip_closes_open_vote(
 
         assert player.skip_vote is None
         assert player.voice_client.stop_calls == 1
+
+    asyncio.run(run())
+
+
+# --- Vote lifecycle: cleanup during playback and voice changes ----------------
+
+
+def test_play_next_closes_active_vote(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player, track = _skip_vote_setup(200, [100, 200, 300])
+        await cog._submit_skip_vote(player, track, ctx.channel, 100)
+        vote = player.skip_vote
+        player.voice_client.playing = False
+        called = []
+
+        async def fake_resolve(p, t):
+            return t
+
+        monkeypatch.setattr(cog, "resolve_pending", fake_resolve)
+
+        await cog.play_next(player, ctx.channel)
+
+        assert vote.closed is True
+        assert player.skip_vote is None
+
+    asyncio.run(run())
+
+
+def test_stop_closes_active_vote(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player, track = _skip_vote_setup(200, [100, 200, 300])
+        await cog._submit_skip_vote(player, track, ctx.channel, 100)
+        vote = player.skip_vote
+        called = []
+
+        async def fake_play_next(p, c):
+            called.append(c)
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.stop.callback(cog, ctx)
+
+        assert vote.closed is True
+        assert player.skip_vote is None
+
+    asyncio.run(run())
+
+
+def test_disconnect_closes_active_vote(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player, track = _skip_vote_setup(200, [100, 200, 300])
+        await cog._submit_skip_vote(player, track, ctx.channel, 100)
+        vote = player.skip_vote
+
+        await player.disconnect()
+
+        assert vote.closed is True
+        assert player.skip_vote is None
+
+    asyncio.run(run())
+
+
+def test_bot_move_to_other_voice_closes_vote(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player, track = _skip_vote_setup(200, [100, 200, 300])
+        cog.client = SimpleNamespace(user=SimpleNamespace(id=99))
+        await cog._submit_skip_vote(player, track, ctx.channel, 100)
+        vote = player.skip_vote
+        new_channel = FakeVoiceChannel(11, guild, name="Lain")
+        new_channel.members = [_member(100)]
+
+        await cog.on_voice_state_update(
+            _listener_member(guild, bot_id=99),
+            SimpleNamespace(channel=channel),
+            SimpleNamespace(channel=new_channel),
+        )
+
+        assert vote.closed is True
+        assert player.skip_vote is None
+        assert player.empty_task is None
+
+    asyncio.run(run())
+
+
+def test_requester_leaving_voice_closes_vote_without_skipping(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player, text = _lifecycle_setup()
+        track = _track("A")
+        track.requester_id = 200
+        player.current = track
+        channel.members = [_member(100), _member(200), _member(300)]
+        voice = FakeVoiceClient(channel)
+        voice.playing = True
+        player.voice_client = voice
+        await cog._submit_skip_vote(player, track, text, 100)
+        vote = player.skip_vote
+        called = []
+
+        async def fake_perform_skip(p, c, *, announce=True):
+            called.append(c)
+
+        monkeypatch.setattr(cog, "_perform_skip", fake_perform_skip)
+
+        await cog._handle_member_voice_update(
+            player,
+            _member(200),
+            SimpleNamespace(channel=channel),
+            SimpleNamespace(channel=None),
+        )
+
+        assert vote.closed is True
+        assert player.skip_vote is None
+        assert called == []
+
+    asyncio.run(run())
+
+
+def test_member_leave_prunes_votes_and_recomputes_quorum(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player, text = _lifecycle_setup()
+        track = _track("A")
+        track.requester_id = 200
+        player.current = track
+        channel.members = [_member(100), _member(200), _member(300), _member(400), _member(500)]
+        voice = FakeVoiceClient(channel)
+        voice.playing = True
+        player.voice_client = voice
+        await cog._submit_skip_vote(player, track, text, 100)
+        await cog._submit_skip_vote(player, track, text, 300)
+        vote = player.skip_vote
+        assert vote.vote_count == 2
+        called = []
+
+        async def fake_perform_skip(p, c, *, announce=False):
+            called.append(c)
+
+        monkeypatch.setattr(cog, "_perform_skip", fake_perform_skip)
+
+        # Member 500 leaves (5 → 4, need 2/4)
+        channel.members = [_member(100), _member(200), _member(300), _member(400)]
+        await cog._handle_member_voice_update(
+            player,
+            _member(500),
+            SimpleNamespace(channel=channel),
+            SimpleNamespace(channel=None),
+        )
+        assert player.skip_vote is not None
+        assert called == []
+
+        # Member 400 leaves (4 → 3, need 2/3; vote already has 100, 300 so lolos)
+        channel.members = [_member(100), _member(200), _member(300)]
+        await cog._handle_member_voice_update(
+            player,
+            _member(400),
+            SimpleNamespace(channel=channel),
+            SimpleNamespace(channel=None),
+        )
+
+        assert player.skip_vote is None
+        assert called == [vote.channel]
 
     asyncio.run(run())

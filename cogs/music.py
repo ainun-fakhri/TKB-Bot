@@ -133,6 +133,11 @@ class MusicPlayer:
         `manual_disconnect` membuat listener `on_voice_state_update` tidak
         menganggap ini sebagai koneksi terputus tak terduga.
         """
+        vote = self.skip_vote
+        self.skip_vote = None
+        if vote:
+            await vote.close("Vote berakhir karena bot keluar dari voice.")
+
         self.manual_disconnect = True
         self.drop_prepared_track = self.preparing is not None
         self.next_playback_token()
@@ -178,6 +183,7 @@ class MusicPlayer:
         self.cancel_empty_disconnect()
         self.cancel_reconnect()
         self.cancel_prefetch()
+        self.skip_vote = None
         self.next_playback_token()
         interrupted = None if self.preparing is not None else self.current
         self.voice_client = None
@@ -1151,6 +1157,10 @@ class Music(commands.Cog):
                     after.channel.name,
                     guild.id,
                 )
+            if before.channel is not None and before.channel.id != after.channel.id:
+                await self._close_skip_vote(
+                    player, "Vote berakhir karena bot pindah voice channel."
+                )
             if self._has_human_members(after.channel):
                 player.cancel_empty_disconnect()
             else:
@@ -1174,6 +1184,9 @@ class Music(commands.Cog):
             "Bot terputus dari voice '%s' di guild %d",
             before.channel.name,
             guild.id,
+        )
+        await self._close_skip_vote(
+            player, "Vote berakhir karena koneksi voice terputus."
         )
         interrupted = player.handle_disconnect()
         target = player.last_text_channel
@@ -1216,7 +1229,6 @@ class Music(commands.Cog):
                 and after.channel.id == bot_channel.id
             ):
                 player.cancel_empty_disconnect()
-                return
 
         if (
             before.channel is not None
@@ -1224,6 +1236,41 @@ class Music(commands.Cog):
             and not self._has_human_members(bot_channel)
         ):
             player.schedule_empty_disconnect(bot_channel.id)
+
+        # Handle vote lifecycle
+        vote = player.skip_vote
+        if vote is None or getattr(member, "bot", False):
+            return
+
+        # Compute channel transitions
+        left_bot_channel = (
+            before.channel is not None
+            and before.channel.id == bot_channel.id
+            and (after.channel is None or after.channel.id != bot_channel.id)
+        )
+        joined_bot_channel = (
+            after.channel is not None
+            and after.channel.id == bot_channel.id
+            and (before.channel is None or before.channel.id != bot_channel.id)
+        )
+
+        # Requester left: close vote without skipping
+        if left_bot_channel and member.id == vote.track.requester_id:
+            await self._close_skip_vote(
+                player, "Pemutar keluar dari voice; skip sekarang bisa langsung."
+            )
+            return
+
+        # Prune and check quorum
+        vote.prune(vote.human_member_ids())
+        if vote.is_passed():
+            await vote.close("✅ Vote lolos. Lagu dilewati.")
+            await self._perform_skip(player, vote.channel, announce=False)
+        elif vote.message is not None:
+            try:
+                await vote.message.edit(embed=vote.build_embed(), view=vote)
+            except discord.HTTPException:
+                log.exception("Gagal memperbarui embed vote skip")
 
     async def _recover_voice(
         self,
@@ -1312,6 +1359,8 @@ class Music(commands.Cog):
                 player.guild_id,
             )
             return
+
+        await self._close_skip_vote(player, "Vote berakhir karena lagu berganti.")
 
         while player.queue:
             player.cancel_idle_disconnect()
@@ -2020,6 +2069,7 @@ class Music(commands.Cog):
 
         if player.preparing is not None:
             player.drop_prepared_track = True
+        await self._close_skip_vote(player, "Vote berakhir karena musik dihentikan.")
         player.next_playback_token()
         player.cancel_prefetch()
         if player.voice_client:
