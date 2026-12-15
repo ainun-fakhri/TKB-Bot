@@ -367,6 +367,10 @@ def test_resolve_track_spotify_retries_raw_query_after_metadata_failure(
     assert calls["soundcloud"] == ["Yellow Coldplay", query.value]
 
 
+def test_track_requester_defaults_to_unknown() -> None:
+    assert Track(title="Lagu").requester_id == 0
+
+
 def test_track_display_url_prefers_webpage_url() -> None:
     track = Track(
         title="Lagu",
@@ -659,18 +663,35 @@ class FakeVoiceChannel:
 
 
 class FakeGuild:
-    def __init__(self, guild_id: int = 1) -> None:
+    def __init__(self, guild_id: int = 1, owner_id: int = 0) -> None:
         self.id = guild_id
+        self.owner_id = owner_id
         self.me = SimpleNamespace()
         self.voice_client: FakeVoiceClient | None = None
+
+
+class FakeMessage:
+    def __init__(self, content=None, embed=None, view=None) -> None:
+        self.content = content
+        self.embed = embed
+        self.view = view
+        self.edits: list[tuple[object, object, object]] = []
+
+    async def edit(self, *, content=None, embed=None, view=None) -> "FakeMessage":
+        self.content = content
+        self.embed = embed
+        self.view = view
+        self.edits.append((content, embed, view))
+        return self
 
 
 class FakeTextChannel:
     def __init__(self) -> None:
         self.messages: list[object] = []
 
-    async def send(self, content=None, *, embed=None) -> None:
+    async def send(self, content=None, *, embed=None, view=None) -> FakeMessage:
         self.messages.append(content if content is not None else embed)
+        return FakeMessage(content, embed, view)
 
 
 class FakeContext:
@@ -678,22 +699,32 @@ class FakeContext:
         self,
         guild: FakeGuild,
         voice_channel: FakeVoiceChannel | None,
+        *,
+        author_id: int = 100,
+        administrator: bool = False,
     ) -> None:
         self.guild = guild
         self.channel = FakeTextChannel()
         self.author = SimpleNamespace(
+            id=author_id,
+            bot=False,
+            guild_permissions=SimpleNamespace(administrator=administrator),
             voice=(
                 SimpleNamespace(channel=voice_channel)
                 if voice_channel is not None
                 else None
-            )
+            ),
         )
 
-    async def send(self, content=None, *, embed=None) -> None:
-        await self.channel.send(content, embed=embed)
+    async def send(self, content=None, *, embed=None, view=None) -> FakeMessage:
+        return await self.channel.send(content, embed=embed, view=view)
 
     async def defer(self) -> None:
         pass
+
+
+def _member(member_id: int, *, bot: bool = False) -> SimpleNamespace:
+    return SimpleNamespace(id=member_id, bot=bot)
 
 
 def _voice_setup(
@@ -1717,6 +1748,31 @@ def test_play_during_prepare_only_enqueues(
     asyncio.run(run())
 
 
+def test_play_assigns_requester_to_single_track(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        ctx = FakeContext(guild, channel, author_id=321)
+        track = _track("A")
+
+        async def fake_resolve(query):
+            return track
+
+        async def fake_play_next(p, c):
+            return None
+
+        monkeypatch.setattr(cog, "resolve_track", fake_resolve)
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.play.callback(cog, ctx, query="lagu")
+
+        assert player.queue[0] is track
+        assert player.queue[0].requester_id == 321
+
+    asyncio.run(run())
+
+
 def test_nowplaying_shows_preparing_status() -> None:
     async def run() -> None:
         _, channel, ctx, cog, player = _voice_setup()
@@ -1774,6 +1830,7 @@ def test_play_youtube_playlist_enqueues_lazy_tracks_without_resolving(
         await cog._play_youtube_playlist(ctx, player, "PL123")
 
         assert [track.title for track in player.queue] == ["A", "B"]
+        assert all(track.requester_id == ctx.author.id for track in player.queue)
         assert resolved_calls == []
         assert started == [ctx.channel]
         embed = ctx.channel.messages[-1]
@@ -1817,6 +1874,7 @@ def test_play_spotify_playlist_builds_lazy_tracks_without_resolving(
         await cog._play_spotify_playlist(ctx, player, "pl")
 
         assert [track.title for track in player.queue] == ["A", "B"]
+        assert all(track.requester_id == ctx.author.id for track in player.queue)
         assert all(not track.is_resolved for track in player.queue)
         assert resolved_calls == []
         assert started == [ctx.channel]

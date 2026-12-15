@@ -53,6 +53,7 @@ class Track:
     http_headers: dict[str, str] = field(default_factory=dict)
     query: Optional[utils.MusicQuery] = None
     resolve_failed: bool = False
+    requester_id: int = 0
 
     @property
     def duration_text(self) -> str:
@@ -1561,6 +1562,7 @@ class Music(commands.Cog):
                 return
 
             try:
+                track.requester_id = ctx.author.id
                 position = player.add_to_queue(track)
             except ValueError as e:
                 await ctx.send(f"❌ {str(e)}")
@@ -1627,6 +1629,7 @@ class Music(commands.Cog):
         added = 0
         for track in tracks:
             try:
+                track.requester_id = ctx.author.id
                 player.add_to_queue(track)
                 added += 1
             except ValueError:
@@ -1723,6 +1726,7 @@ class Music(commands.Cog):
         added = 0
         for track in tracks:
             try:
+                track.requester_id = ctx.author.id
                 player.add_to_queue(track)
                 added += 1
             except ValueError:
