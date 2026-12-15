@@ -2436,3 +2436,129 @@ def test_vote_passes_while_paused(
         assert called == [other.channel]
 
     asyncio.run(run())
+
+
+# --- Forceskip: admin/owner command without vote --------------------------
+
+
+def test_forceskip_admin_skips_from_outside_voice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player = _voice_setup()
+        ctx.author.guild_permissions = SimpleNamespace(administrator=True)
+        ctx.author.voice = None
+        cog.players[guild.id] = player
+        player.voice_client = FakeVoiceClient(channel)
+        player.current = _track("A")
+        called = []
+
+        async def fake_play_next(p, c):
+            called.append(c)
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.forceskip.callback(cog, ctx)
+
+        assert player.voice_client.stop_calls == 1
+        assert called == [ctx.channel]
+
+    asyncio.run(run())
+
+
+def test_forceskip_owner_skips(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player = _voice_setup()
+        guild.owner_id = 700
+        ctx.author.id = 700
+        ctx.author.guild_permissions = SimpleNamespace(administrator=False)
+        cog.players[guild.id] = player
+        player.voice_client = FakeVoiceClient(channel)
+        player.current = _track("A")
+        called = []
+
+        async def fake_play_next(p, c):
+            called.append(c)
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.forceskip.callback(cog, ctx)
+
+        assert player.voice_client.stop_calls == 1
+
+    asyncio.run(run())
+
+
+def test_forceskip_rejects_non_admin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player = _voice_setup()
+        ctx.author.guild_permissions = SimpleNamespace(administrator=False)
+        guild.owner_id = 999
+        cog.players[guild.id] = player
+        player.voice_client = FakeVoiceClient(channel)
+        player.current = _track("A")
+        called = []
+
+        async def fake_play_next(p, c):
+            called.append(c)
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.forceskip.callback(cog, ctx)
+
+        assert player.voice_client.stop_calls == 0
+        assert any("admin atau owner" in str(msg) for msg in ctx.channel.messages)
+
+    asyncio.run(run())
+
+
+def test_forceskip_rejects_when_nothing_playing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player = _voice_setup()
+        ctx.author.guild_permissions = SimpleNamespace(administrator=True)
+        cog.players[guild.id] = player
+        player.voice_client = FakeVoiceClient(channel)
+        called = []
+
+        async def fake_play_next(p, c):
+            called.append(c)
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.forceskip.callback(cog, ctx)
+
+        assert player.voice_client.stop_calls == 0
+        assert any("Tidak ada lagu" in str(msg) for msg in ctx.channel.messages)
+
+    asyncio.run(run())
+
+
+def test_forceskip_closes_open_vote(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player, track = _skip_vote_setup(200, [100, 200, 300])
+        admin_ctx = FakeContext(guild, channel, author_id=500)
+        admin_ctx.author.guild_permissions = SimpleNamespace(administrator=True)
+        called = []
+
+        async def fake_play_next(p, c):
+            called.append(c)
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.skip.callback(cog, ctx)
+        assert player.skip_vote is not None
+
+        await cog.forceskip.callback(cog, admin_ctx)
+
+        assert player.skip_vote is None
+        assert player.voice_client.stop_calls == 1
+
+    asyncio.run(run())

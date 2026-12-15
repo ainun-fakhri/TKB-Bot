@@ -1977,6 +1977,34 @@ class Music(commands.Cog):
             # Selain itu: vote
             await self._submit_skip_vote(player, track, ctx.channel, ctx.author.id)
 
+    def _is_admin_or_owner(self, ctx: commands.Context) -> bool:
+        """True jika pengguna adalah admin atau owner server."""
+        permissions = getattr(ctx.author, "guild_permissions", None)
+        return bool(
+            getattr(permissions, "administrator", False)
+            or getattr(ctx.guild, "owner_id", None) == ctx.author.id
+        )
+
+    @commands.command(
+        help="Lewati lagu segera tanpa vote (admin/owner)",
+        aliases=["fs"],
+    )
+    async def forceskip(self, ctx: commands.Context) -> None:
+        if ctx.guild is None:
+            await ctx.send("❌ Command musik hanya bisa dipakai di server.")
+            return
+        if not self._is_admin_or_owner(ctx):
+            await ctx.send("❌ Command ini hanya untuk admin atau owner server.")
+            return
+
+        player = self.get_player(ctx.guild)
+        player.refresh_state()
+        if not self._has_active_track(player):
+            await ctx.send("❌ Tidak ada lagu yang diputar.")
+            return
+
+        await self._perform_skip(player, ctx.channel)
+
     @commands.command(help="Hentikan musik dan hapus antrean")
     async def stop(self, ctx: commands.Context) -> None:
         player = self.get_player(ctx.guild)
