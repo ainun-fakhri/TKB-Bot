@@ -238,7 +238,11 @@ Aturan:
 - `quote` bergantung pada ZenQuotes yang memiliki rate limit; sudah dimitigasi cache
   60 detik dan fallback ke quote lama saat API gagal.
 - Fitur musik bergantung pada `yt-dlp`; YouTube/SoundCloud bisa berubah kapan saja.
-  Jalankan `scripts/check_music.py` sebelum/sesudah update dan ikuti runbook di README.
+  Pencarian judul memakai hingga lima hasil YouTube (`ytsearch5`), memprioritaskan
+  metadata kategori `Music`, channel `- Topic`, dan label `Official Audio`/`Official Lyric`.
+  Cover, karaoke, live, akustik, instrumental, dan tribute disaring kecuali query
+  memintanya secara eksplisit. Jalankan `scripts/check_music.py` sebelum/sesudah update
+  dan ikuti runbook di README.
 - Spotify Web API hanya dipakai bila `SPOTIFY_CLIENT_ID` dan `SPOTIFY_CLIENT_SECRET`
   diisi. Tanpa credential, metadata memakai oEmbed yang tidak menyertakan nama artis.
 - Bot memakai satu `MusicPlayer` per guild; idle disconnect berjalan 5 menit setelah
@@ -246,7 +250,7 @@ Aturan:
   Pemutaran butuh `ffmpeg` di `PATH`. `pytest` tidak membutuhkannya karena test
   memakai `AudioSource` palsu.
 - Playlist dimuat sebagai daftar lazy: daftar YouTube dibatasi `playlistend` sebesar
-  kapasitas tersisa, jadi jika banyak entri awal difilter (unavailable/>10 menit)
+  kapasitas tersisa, jadi jika banyak entri awal difilter (unavailable/>15 menit)
   antrean bisa terisi sedikit di bawah kapasitas meski ada lagu valid setelahnya.
   Stream tiap lagu baru diketahui valid atau tidak saat di-resolve.
 - `discord.py[voice]` sudah menarik PyNaCl dan davey; warning keduanya muncul bila
@@ -308,7 +312,7 @@ lalu keputusan command lain di `cogs/productive.py`.
 
 **Update 2026-12-07**: Tahap 1 musik selesai pada branch `feature/music` (commit `0f4a452`).
 Command `>play`, `>join`, `pause`, `resume`, `skip`, `stop`, `queue`, `np`, `volume`, `leave` aktif.
-YouTube ekstraksi via `yt-dlp`, antrean max 50 track, durasi max 10 menit, idle disconnect 5 menit.
+YouTube ekstraksi via `yt-dlp`, antrean max 100 track, durasi max 15 menit, idle disconnect 5 menit.
 
 **Update 2026-12-08**: Tahap 2 musik selesai di branch `feature/music`: fallback
 YouTube → metadata Spotify → SoundCloud → SoundCloud langsung, token Spotify
@@ -331,16 +335,16 @@ Input `>play` sekarang deteksi playlist URL (YouTube dan Spotify) secara terpisa
 - Extract daftar video ID dari playlist (timeout 20 detik)
 - Extract setiap video **individual** dengan timeout 60 detik per video (lebih granular dari per-playlist)
 - Track unavailable otomatis di-skip, ekstraksi terus lanjut
-- Track >10 menit di-skip
+- Track >15 menit di-skip
 - Ini mengatasi masalah timeout saat banyak unavailable video di playlist besar
 
 **Spotify playlist**:
 - Ekstrak metadata via Web API, resolve setiap track ke YouTube/SoundCloud individual
 - Track unavailable di-skip otomatis
-- Track >10 menit di-skip
+- Track >15 menit di-skip
 - Jika antrean penuh, ekstraksi berhenti
 
-Semua track skip jika >10 menit atau unavailable. Queue auto-stop saat penuh 50 track.
+Semua track skip jika >15 menit atau unavailable. Queue auto-stop saat penuh 100 track.
 Test coverage di test_music.py untuk klasifikasi playlist URL, ekstraksi, dan edge case.
 
 **Update 2026-12-10 (perbaikan kontrol voice)**:
@@ -382,8 +386,8 @@ Test coverage di test_music.py untuk klasifikasi playlist URL, ekstraksi, dan ed
   `>skip` saat lagu sedang disiapkan membuang lagu itu, `>stop` membatalkan prefetch
   dan tidak memutar apa pun setelah resolve selesai. Resolve yang telanjur berjalan
   tidak dibatalkan, hanya dibatasi timeout ekstraksi.
-- Lagu unavailable atau >10 menit yang baru diketahui saat resolve dilewati dengan
-  pesan; batas 50 track dan urutan playlist tetap berlaku.
+- Lagu unavailable atau >15 menit yang baru diketahui saat resolve dilewati dengan
+  pesan; batas 100 track dan urutan playlist tetap berlaku.
 - Embed ringkasan playlist melaporkan jumlah track ditambahkan, isi antrean, dan
   jumlah dilewati. `fetch_youtube_playlist` dan `extract_spotify_playlist`
   mengembalikan `(item, jumlah_dilewati)`; pagination Spotify maju sesuai jumlah
@@ -419,12 +423,12 @@ Urutan sumber (single track):
 
 Playlist handling:
 - **YouTube playlist**: satu request flat `yt-dlp` (`ignoreerrors: True`, `playlistend`),
-  durasi >10 menit dibuang, daftar langsung masuk antrean sebagai track lazy
+  durasi >15 menit dibuang, daftar langsung masuk antrean sebagai track lazy
 - **Spotify playlist**: Web API mengambil metadata sampai kapasitas tersisa; stream
   di-resolve ke YouTube/SC saat giliran
 - Stream lagu di-resolve saat giliran (`resolve_pending`, dedupe per track), tiga lagu
   berikutnya disiapkan prefetch sekuensial (`MUSIC_PREFETCH_COUNT`)
-- Queue penuh (50 track): playlist ditolak lebih dulu; sisa track tidak ditambah
+- Queue penuh (100 track): playlist ditolak lebih dulu; sisa track tidak ditambah
 - Pesan summary: jumlah track ditambah dan jumlah dilewati
 
 | Item | Detail |

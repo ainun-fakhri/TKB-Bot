@@ -132,7 +132,7 @@ memastikan jumlah provinsi/kota dan ID tetap valid.
 
 ### Penggunaan
 
-`>play` memutar lagu dari judul, link YouTube, link Spotify, atau playlist YouTube/Spotify. Pengguna dan bot
+`>play` memutar lagu dari judul, link YouTube, link Spotify, atau playlist YouTube/Spotify. Untuk pencarian judul, bot mengambil hingga lima hasil YouTube lalu memprioritaskan kategori `Music`, channel `- Topic`, dan label `Official Audio`/`Official Lyric`. Cover, karaoke, live, akustik, instrumental, dan tribute diabaikan kecuali query menyebutkannya, misalnya `>p semua tentang kita cover`. Link langsung tetap diputar sesuai URL pengguna. Pengguna dan bot
 harus berada di voice channel yang sama. Bot memerlukan permission **Connect** dan
 **Speak** di voice channel tersebut. Command kontrol seperti `>leave` hanya bisa
 dipakai oleh pengguna yang berada di voice channel yang sama dengan bot. Daftar
@@ -172,8 +172,8 @@ dilewati saat giliran dengan pesan yang jelas.
 - Satu request daftar flat (timeout 20 detik), tanpa ekstraksi per video
 - Ekstraksi flat dibatasi `playlistend` sebesar kapasitas antrean tersisa
 - Judul, durasi, uploader, dan thumbnail langsung masuk antrean
-- Track >10 menit yang durasinya diketahui dibuang saat memuat daftar
-- Track unavailable atau >10 menit yang baru diketahui saat resolve dilewati
+- Track >15 menit yang durasinya diketahui dibuang saat memuat daftar
+- Track unavailable atau >15 menit yang baru diketahui saat resolve dilewati
 - Bila antrean penuh, pemuatan playlist ditolak lebih dulu
 - Bila banyak entri awal difilter, antrean bisa terisi sedikit di bawah
   kapasitas meski ada lagu valid setelah batas `playlistend`
@@ -184,7 +184,7 @@ dilewati saat giliran dengan pesan yang jelas.
   halaman, sehingga entri tidak terlewat saat antrean sebagian terisi
 - Setiap metadata langsung menjadi entri antrean (belum resolved)
 - Stream di-resolve ke YouTube/SoundCloud saat giliran
-- Track unavailable atau >10 menit dilewati saat giliran
+- Track unavailable atau >15 menit dilewati saat giliran
 - Bila antrean penuh, pemuatan playlist ditolak lebih dulu
 
 **Ringkasan dan pemulihan:**
@@ -197,16 +197,16 @@ dilewati saat giliran dengan pesan yang jelas.
 
 1. **Playlist YouTube**: daftar flat → stream per lagu saat giliran
 2. **Playlist Spotify**: metadata → stream per lagu saat giliran
-3. **Single track YouTube**: langsung stream via yt-dlp
-4. **Single track Spotify**: metadata Spotify → YouTube (`ytsearch`) dicoba lebih dulu
-5. **Judul/search**: YouTube (`ytsearch`) → SoundCloud (`scsearch`)
+3. **Single track YouTube**: stream via yt-dlp
+4. **Single track Spotify**: metadata Spotify → pencarian YouTube terkurasi → SoundCloud
+5. **Judul/search**: `ytsearch5` → pilih hasil YouTube Music/official → SoundCloud
 
 | Item | Nilai |
 |---|---|
-| Antrean per guild | 50 track |
+| Antrean per guild | 100 track |
 | Prefetch playlist | 3 track ke depan |
 | Timeout daftar playlist | 20 detik |
-| Durasi maksimum | 10 menit (durasi tidak diketahui tetap dicoba) |
+| Durasi maksimum | 15 menit (durasi tidak diketahui tetap dicoba) |
 | Volume default | 100 |
 | Idle disconnect | 5 menit setelah antrean habis |
 | Empty channel disconnect | 3 menit setelah tidak ada pengguna selain bot |
@@ -286,7 +286,7 @@ biasanya `Requested format is not available` atau `No suitable extractor`.
 | `Error: ffmpeg not found` di log | Sama seperti di atas | Install `ffmpeg` dan pastikan service memakai `PATH` yang benar |
 | Bot keluar sendiri setelah lagu selesai | Idle disconnect 5 menit | Normal; tambah lagu sebelum waktu habis |
 | Bot keluar sendiri padahal belum 5 menit | Tidak ada pengguna lain di voice channel selama 3 menit | Normal; bot disconnect otomatis dari channel kosong. `>join` lagi untuk kembali |
-| `Antrean penuh (50 track)` | Batas antrean | Tunggu, `>skip`, atau `>stop` |
+| `Antrean penuh (100 track)` | Batas antrean | Tunggu, `>skip`, atau `>stop` |
 | Spotify `401`/`403`/`429` | Credential salah, kedaluwarsa, atau rate limit | Perbaiki credential di `.env`; tanpa credential bot tetap memakai oEmbed |
 | Metadata Spotify tanpa artis | oEmbed hanya menyertakan judul | Isi `SPOTIFY_CLIENT_ID`/`SPOTIFY_CLIENT_SECRET` untuk metadata lengkap |
 
