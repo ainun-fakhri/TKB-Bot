@@ -738,6 +738,37 @@ def _voice_setup(
     return guild, channel, ctx, cog, player
 
 
+class FakeInteractionResponse:
+    def __init__(self) -> None:
+        self.edits: list[tuple[object, object]] = []
+        self.messages: list[tuple[str, bool]] = []
+
+    async def edit_message(self, *, embed=None, view=None) -> None:
+        self.edits.append((embed, view))
+
+    async def send_message(self, content: str, *, ephemeral: bool = False) -> None:
+        self.messages.append((content, ephemeral))
+
+
+class FakeInteraction:
+    def __init__(self, user) -> None:
+        self.user = user
+        self.response = FakeInteractionResponse()
+
+
+def _skip_vote_setup(requester_id, member_ids):
+    guild, channel, ctx, cog, player = _voice_setup()
+    channel.members = [_member(member_id) for member_id in member_ids]
+    voice = FakeVoiceClient(channel)
+    voice.playing = True
+    player.voice_client = voice
+    track = _track("A")
+    track.requester_id = requester_id
+    player.current = track
+    cog.players[guild.id] = player
+    return guild, channel, ctx, cog, player, track
+
+
 def test_ensure_voice_connects_when_guild_has_no_voice_client() -> None:
     async def run() -> None:
         guild, channel, ctx, cog, player = _voice_setup()
@@ -2162,5 +2193,246 @@ def test_recover_voice_resumes_track_being_prepared(
         await cog._recover_voice(player, guild, channel)
 
         assert started == [(player, ctx.channel)]
+
+    asyncio.run(run())
+
+
+# --- Skip voting: requester, vote logic, interaction handling ----------------
+
+
+def test_skip_by_requester_skips_immediately(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player, track = _skip_vote_setup(100, [100, 200, 300])
+        requester_ctx = FakeContext(guild, channel, author_id=100)
+        called = []
+
+        async def fake_play_next(p, c):
+            called.append(c)
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.skip.callback(cog, requester_ctx)
+
+        assert player.voice_client.stop_calls == 1
+        assert called == [requester_ctx.channel]
+        assert player.skip_vote is None
+
+    asyncio.run(run())
+
+
+def test_skip_by_non_requester_starts_vote(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player, track = _skip_vote_setup(200, [100, 200, 300])
+        called = []
+
+        async def fake_play_next(p, c):
+            called.append(c)
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.skip.callback(cog, ctx)
+
+        assert player.skip_vote is not None
+        assert player.skip_vote.vote_count == 1
+        assert player.voice_client.stop_calls == 0
+        assert called == []
+        assert player.skip_vote.message is not None
+
+    asyncio.run(run())
+
+
+def test_second_non_requester_vote_passes_and_skips(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player, track = _skip_vote_setup(200, [100, 200, 300])
+        other = FakeContext(guild, channel, author_id=300)
+        called = []
+
+        async def fake_play_next(p, c):
+            called.append(c)
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.skip.callback(cog, ctx)
+        await cog.skip.callback(cog, other)
+
+        assert player.skip_vote is None
+        assert player.voice_client.stop_calls == 1
+        assert called == [other.channel]
+
+    asyncio.run(run())
+
+
+def test_two_person_channel_requires_requester_to_skip(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player, track = _skip_vote_setup(200, [100, 200])
+        requester_ctx = FakeContext(guild, channel, author_id=200)
+        called = []
+
+        async def fake_play_next(p, c):
+            called.append(c)
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.skip.callback(cog, ctx)
+        assert player.skip_vote is not None
+        assert player.skip_vote.vote_count == 1
+
+        await cog.skip.callback(cog, requester_ctx)
+        assert player.voice_client.stop_calls == 1
+        assert called == [requester_ctx.channel]
+
+    asyncio.run(run())
+
+
+def test_skip_when_requester_absent_skips_directly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player, track = _skip_vote_setup(999, [100, 200])
+        called = []
+
+        async def fake_play_next(p, c):
+            called.append(c)
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.skip.callback(cog, ctx)
+
+        assert player.skip_vote is None
+        assert player.voice_client.stop_calls == 1
+        assert called == [ctx.channel]
+
+    asyncio.run(run())
+
+
+def test_skip_track_with_unknown_requester_skips_directly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player, track = _skip_vote_setup(0, [100, 200])
+        called = []
+
+        async def fake_play_next(p, c):
+            called.append(c)
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.skip.callback(cog, ctx)
+
+        assert player.skip_vote is None
+        assert player.voice_client.stop_calls == 1
+        assert called == [ctx.channel]
+
+    asyncio.run(run())
+
+
+def test_skip_rejects_user_outside_bot_voice_channel(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player, track = _skip_vote_setup(200, [100, 200, 300])
+        ctx.author.voice = SimpleNamespace(channel=FakeVoiceChannel(11, guild))
+        called = []
+
+        async def fake_play_next(p, c):
+            called.append(c)
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.skip.callback(cog, ctx)
+
+        assert player.skip_vote is None
+        assert player.voice_client.stop_calls == 0
+        assert any("voice channel yang sama" in str(msg) for msg in ctx.channel.messages)
+
+    asyncio.run(run())
+
+
+def test_vote_button_toggles_and_skips_when_quorum_reached(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player, track = _skip_vote_setup(200, [100, 200, 300])
+        called = []
+
+        async def fake_play_next(p, c):
+            called.append(c)
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.skip.callback(cog, ctx)
+        vote = player.skip_vote
+        assert vote is not None
+
+        await cog._handle_skip_vote_interaction(
+            vote, FakeInteraction(SimpleNamespace(id=100, bot=False))
+        )
+        assert vote.vote_count == 0
+
+        await cog._handle_skip_vote_interaction(
+            vote, FakeInteraction(SimpleNamespace(id=100, bot=False))
+        )
+        assert vote.vote_count == 1
+
+        await cog._handle_skip_vote_interaction(
+            vote, FakeInteraction(SimpleNamespace(id=300, bot=False))
+        )
+        assert player.skip_vote is None
+        assert player.voice_client.stop_calls == 1
+        assert called == [vote.channel]
+
+    asyncio.run(run())
+
+
+def test_non_requester_vote_during_prepare_passes_and_drops_track(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player, track = _skip_vote_setup(200, [100, 200, 300])
+        player.preparing = track
+        called = []
+
+        async def fake_play_next(p, c):
+            called.append(c)
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.skip.callback(cog, ctx)
+        await cog.skip.callback(cog, FakeContext(guild, channel, author_id=300))
+
+        assert player.drop_prepared_track is True
+        assert player.current is None
+
+    asyncio.run(run())
+
+
+def test_vote_passes_while_paused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, ctx, cog, player, track = _skip_vote_setup(200, [100, 200, 300])
+        player.is_paused = True
+        player.voice_client.paused = True
+        called = []
+
+        async def fake_play_next(p, c):
+            called.append(c)
+
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.skip.callback(cog, ctx)
+        other = FakeContext(guild, channel, author_id=300)
+        await cog.skip.callback(cog, other)
+
+        assert player.voice_client.stop_calls == 1
+        assert called == [other.channel]
 
     asyncio.run(run())
