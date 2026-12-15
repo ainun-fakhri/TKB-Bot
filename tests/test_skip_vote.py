@@ -91,3 +91,25 @@ def test_timeout_closes_view_and_clears_player_vote() -> None:
     asyncio.run(view.on_timeout())
     assert view.closed is True
     assert view.player.skip_vote is None
+
+
+def test_interaction_check_rejects_bot_with_ephemeral_message() -> None:
+    view = _skip_vote([1, 2, 3])
+    calls = []
+
+    async def fake_send_message(content, *, ephemeral=False):
+        calls.append((content, ephemeral))
+
+    interaction = SimpleNamespace(
+        user=SimpleNamespace(id=999, bot=True),
+        response=SimpleNamespace(send_message=fake_send_message),
+    )
+
+    result = asyncio.run(view.interaction_check(interaction))
+    assert result is False
+    assert calls == [
+        (
+            "Kamu harus berada di voice channel yang sama untuk ikut vote skip.",
+            True,
+        )
+    ]

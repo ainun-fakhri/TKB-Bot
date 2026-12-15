@@ -132,12 +132,10 @@ class SkipVoteView(discord.ui.View):
         await self.cog._handle_skip_vote_interaction(self, interaction)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.bot:
-            return False
         voice_client = self.player.voice_client
         channel = voice_client.channel if voice_client is not None else None
         members = channel.members if channel is not None else []
-        if interaction.user.id not in {member.id for member in members}:
+        if interaction.user.bot or interaction.user.id not in {member.id for member in members}:
             await interaction.response.send_message(
                 "Kamu harus berada di voice channel yang sama untuk ikut vote skip.",
                 ephemeral=True,
