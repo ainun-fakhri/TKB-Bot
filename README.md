@@ -20,7 +20,8 @@ Prefix default: `>`
 | `>join` | Bot bergabung ke voice channel Anda |
 | `>pause` | Jeda lagu |
 | `>resume` | Lanjutkan lagu |
-| `>skip` | Lewati ke lagu berikutnya |
+| `>skip` | Lewati lagu; pemutar langsung skip, non-pemutar vote lewat tombol |
+| `>forceskip` (`>fs`) | Lewati lagu segera tanpa vote (admin/owner server) |
 | `>stop` | Hentikan musik dan hapus antrean |
 | `>queue` (`>q`) | Lihat antrean lagu dengan pagination |
 | `>np` | Lihat lagu yang sedang diputar |
@@ -31,7 +32,7 @@ Prefix default: `>`
 
 Hanya `>nrp` yang aktif di `cogs/productive.py`; command akademik lainnya masih dinonaktifkan (dikomentari).
 
-**Fitur musik**: `>play`, `>join`, `>pause`, `>resume`, `>skip`, `>stop`, `>queue`, `>np`, `>volume`, `>leave`, `>remove`, dan `>shuffle` sudah aktif.
+**Fitur musik**: `>play`, `>join`, `>pause`, `>resume`, `>skip`, `>forceskip` (`>fs`), `>stop`, `>queue`, `>np`, `>volume`, `>leave`, `>remove`, dan `>shuffle` sudah aktif.
 Putar lagu dari judul, link YouTube, atau link Spotify. Jika YouTube gagal, bot memakai
 metadata Spotify untuk mencari di SoundCloud, lalu fallback langsung ke SoundCloud.
 
@@ -136,6 +137,15 @@ harus berada di voice channel yang sama. Bot memerlukan permission **Connect** d
 **Speak** di voice channel tersebut. Command kontrol seperti `>leave` hanya bisa
 dipakai oleh pengguna yang berada di voice channel yang sama dengan bot. Daftar
 command lengkap ada di tabel Command di atas.
+
+### Skip dan vote
+
+`>skip` oleh pemutar lagu (orang yang menjalankan `>play` untuk lagu itu)
+langsung melewati lagu. Anggota lain memulai vote lewat tombol; vote lolos
+bila mencapai mayoritas ketat anggota manusia di voice channel bot. Di channel
+dua orang, non-pemutar tidak bisa melewati lagu sendirian. Bila pemutar tidak
+berada di voice channel, `>skip` oleh anggota yang tersisa langsung berlaku.
+Admin dan owner server dapat memakai `>forceskip` (`>fs`) untuk melewati vote.
 
 ```text
 >play Semua tentang kita

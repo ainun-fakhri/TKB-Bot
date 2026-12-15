@@ -362,6 +362,11 @@ Test coverage di test_music.py untuk klasifikasi playlist URL, ekstraksi, dan ed
 - Test baru di `tests/test_music.py` untuk `display_url`, parsing `track_from_entry`, dan
   fallback saat `webpage_url` kosong.
 
+**Update 2026-12-15 (vote skip)**:
+- `Track.requester_id` mencatat pemilik lagu; track playlist mewarisi pemilik playlist.
+- `SkipVoteView` menyimpan vote per lagu, menampilkan tombol, dan menutup vote saat lagu berganti, stop, disconnect, bot pindah voice, atau timeout 120 detik.
+- `>skip` langsung untuk pemutar atau saat pemutar tidak hadir; selain itu vote mayoritas ketat anggota manusia. `>forceskip` (`>fs`) untuk admin/owner.
+
 **Update 2026-12-14 (antrean playlist instan + prefetch)**:
 - Playlist YouTube kini diambil sebagai daftar flat (satu request) dan playlist Spotify
   sebagai metadata; keduanya langsung masuk antrean sebagai `Track` yang belum punya
@@ -424,14 +429,15 @@ Playlist handling:
 
 | Item | Detail |
 |---|---|
-| Command | `>play` (`>p`), `>join`, `>pause`, `>resume`, `>skip`, `>stop`, `>queue` (`>q`), `>np`, `>volume` (`>vol`), `>leave`, `>remove`, `>shuffle` |
+| Command | `>play` (`>p`), `>join`, `>pause`, `>resume`, `>skip`, `>forceskip` (`>fs`), `>stop`, `>queue` (`>q`), `>np`, `>volume` (`>vol`), `>leave`, `>remove`, `>shuffle` |
 | Env | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` (opsional; metadata jatuh ke oEmbed jika kosong) |
 | Config | `MUSIC_MAX_QUEUE=50`, `MUSIC_MAX_TRACK_SECONDS=600`, `MUSIC_IDLE_DISCONNECT_SECONDS=300`, `MUSIC_EMPTY_CHANNEL_DISCONNECT_SECONDS=180`, `MUSIC_EXTRACT_TIMEOUT_SECONDS=120`, `MUSIC_DEFAULT_VOLUME=100`, `MUSIC_PREFETCH_COUNT=3`, `MUSIC_PLAYLIST_LIST_TIMEOUT_SECONDS=20`, endpoint Spotify |
 | Dependensi | `discord.py[voice]` (PyNaCl, davey), `yt-dlp >= 2026.12.6` |
 | Prasyarat host | `ffmpeg` |
 | Cog | `cogs/music.py` dengan class `Music` dan `MusicPlayer` per guild |
 | Akses | semua member yang di voice channel yang sama |
-| Test | klasifikasi input, urutan fallback, parsing oEmbed/Web API, antrean, durasi, tautan lagu (`display_url`/`track_from_entry`), track lazy (`track_from_flat_entry`/`track_from_spotify_metadata`), resolve/prefetch, stop/disconnect saat menyiapkan, pagination Spotify, leave, idle/empty disconnect |
+| Perilaku skip | `>skip`: pemutar lagu langsung skip; non-pemutar vote lewat tombol (mayoritas ketat anggota manusia di voice). Bila pemutar tidak berada di voice channel atau `requester_id` tidak diketahui, skip langsung berlaku. `>forceskip` (`>fs`) untuk admin/owner, tanpa vote dan tanpa harus di voice. |
+| Test | klasifikasi input, urutan fallback, parsing oEmbed/Web API, antrean, durasi, tautan lagu (`display_url`/`track_from_entry`), track lazy (`track_from_flat_entry`/`track_from_spotify_metadata`), resolve/prefetch, stop/disconnect saat menyiapkan, pagination Spotify, leave, idle/empty disconnect, skip vote, forceskip, lifecycle vote |
 | Docs | README (musik, permission voice, runbook update `yt-dlp`, troubleshooting), AGENTS, `scripts/check_music.py` |
 | Tahap 1 | ✅ fondasi voice + YouTube + antrean (commit 0f4a452) |
 | Tahap 2 | ✅ fallback Spotify → SoundCloud, hardening, test |
