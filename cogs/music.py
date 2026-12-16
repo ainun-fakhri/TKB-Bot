@@ -99,6 +99,9 @@ class MusicPlayer:
     preparing: Optional[Track] = None
     drop_prepared_track: bool = False
     skip_vote: Optional[SkipVoteView] = None
+    autoplay: bool = False
+    last_played: Optional[Track] = None
+    played_ids: list[str] = field(default_factory=list)
 
     def _ensure_queue_space(self) -> None:
         """Lempar `ValueError` bila antrean sudah penuh."""
@@ -130,6 +133,21 @@ class MusicPlayer:
             return 0
         random.shuffle(self.queue)
         return len(self.queue)
+
+    def remember_played(self, video_id: str) -> None:
+        """Catat ID video yang sudah diputar, batasi riwayat secara FIFO."""
+        if not video_id:
+            return
+        self.played_ids.append(video_id)
+        limit = config.MUSIC_AUTOPLAY_HISTORY_LIMIT
+        if len(self.played_ids) > limit:
+            del self.played_ids[: len(self.played_ids) - limit]
+
+    def reset_autoplay(self) -> None:
+        """Matikan autoplay dan bersihkan seed serta riwayat sesi."""
+        self.autoplay = False
+        self.last_played = None
+        self.played_ids.clear()
 
     def next_playback_token(self) -> int:
         """Tandai playback baru dan batalkan callback playback lama."""
@@ -171,6 +189,7 @@ class MusicPlayer:
         self.is_playing = False
         self.is_paused = False
         self.queue.clear()
+        self.reset_autoplay()
 
     def refresh_state(self) -> None:
         """Sinkronkan flag player dengan kondisi voice client sebenarnya."""
@@ -1211,6 +1230,7 @@ class Music(commands.Cog):
             and not player.queue
             and player.preparing is None
         ):
+            player.reset_autoplay()
             await self._notify(target, "⚠️ Koneksi voice terputus.")
             return
 
@@ -1346,6 +1366,7 @@ class Music(commands.Cog):
             player.guild_id,
             config.MUSIC_VOICE_RECONNECT_ATTEMPTS,
         )
+        player.reset_autoplay()
         await self._notify(
             target,
             "❌ Gagal memulihkan koneksi voice. "

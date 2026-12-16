@@ -214,6 +214,48 @@ def test_music_player_queue_limit() -> None:
         player.add_to_queue(_track("penuh"))
 
 
+def test_music_autoplay_config_values() -> None:
+    assert config.MUSIC_AUTOPLAY_BATCH == 2
+    assert config.MUSIC_AUTOPLAY_MIX_LIMIT == 25
+    assert config.MUSIC_AUTOPLAY_HISTORY_LIMIT == 200
+
+
+def test_player_autoplay_defaults_off() -> None:
+    player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
+    assert player.autoplay is False
+    assert player.last_played is None
+    assert player.played_ids == []
+
+
+def test_remember_played_trims_history(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(config, "MUSIC_AUTOPLAY_HISTORY_LIMIT", 3)
+    player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
+
+    for video_id in ("a", "b", "c", "d"):
+        player.remember_played(video_id)
+    player.remember_played("")
+
+    assert player.played_ids == ["b", "c", "d"]
+
+
+def test_disconnect_resets_autoplay_state() -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        player.autoplay = True
+        player.last_played = _track("A")
+        player.remember_played("abc")
+
+        await player.disconnect()
+
+        assert player.autoplay is False
+        assert player.last_played is None
+        assert player.played_ids == []
+
+    asyncio.run(run())
+
+
 def test_insert_request_places_track_before_autoplay_tracks() -> None:
     player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
     first = Track(title="A")
@@ -1024,6 +1066,33 @@ def test_voice_state_update_cleans_state_and_notifies_on_external_disconnect(
     asyncio.run(run())
 
 
+def test_voice_state_drop_without_queue_disables_autoplay() -> None:
+    async def run() -> None:
+        guild = FakeGuild()
+        channel = FakeVoiceChannel(10, guild)
+        bot = Music(client=SimpleNamespace(user=SimpleNamespace(id=99)))
+        player = MusicPlayer(guild_id=guild.id, cog=bot)
+        text = FakeTextChannel()
+        player.last_text_channel = text
+        player.voice_client = FakeVoiceClient(channel)
+        player.autoplay = True
+        player.last_played = _track("A")
+        player.remember_played("abc")
+        bot.players[guild.id] = player
+
+        await bot.on_voice_state_update(
+            _listener_member(guild),
+            SimpleNamespace(channel=channel),
+            SimpleNamespace(channel=None),
+        )
+
+        assert player.autoplay is False
+        assert player.last_played is None
+        assert player.played_ids == []
+
+    asyncio.run(run())
+
+
 def test_voice_state_update_skips_recovery_after_manual_leave(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1130,12 +1199,18 @@ def test_recover_voice_reports_failure_after_attempts(
         monkeypatch.setattr(config, "MUSIC_VOICE_RECOVERY_GRACE_SECONDS", 0.0)
         monkeypatch.setattr(config, "MUSIC_VOICE_RECONNECT_BACKOFF_SECONDS", 0.0)
         monkeypatch.setattr(config, "MUSIC_VOICE_RECONNECT_ATTEMPTS", 1)
+        player.autoplay = True
+        player.last_played = _track("seed")
+        player.remember_played("abc")
 
         await bot._recover_voice(player, guild, channel)
 
         assert channel.connect_calls >= 1
         assert len(text.messages) >= 1
         assert any("Gagal memulihkan" in str(m) for m in text.messages)
+        assert player.autoplay is False
+        assert player.last_played is None
+        assert player.played_ids == []
 
     asyncio.run(run())
 
