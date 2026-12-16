@@ -402,6 +402,28 @@ Test coverage di test_music.py untuk klasifikasi playlist URL, ekstraksi, dan ed
   memakai `AudioSource` palsu sehingga tidak butuh `ffmpeg` dan tidak membuka
   jaringan.
 
+**Update 2026-12-16 (autoplay rekomendasi YouTube)**:
+- Command baru `>autoplay` (`>ap`): toggle tanpa argumen, atau `on`/`off`/`status`.
+  Hanya bisa dinyalakan saat bot di voice dan pengguna di channel yang sama; `off`
+  dan `status` boleh tanpa voice.
+- Saat antrean kosong dan autoplay aktif, `_play_next_locked` memanggil
+  `autoplay_refill`: seed dari **lagu terbaru yang diputar** (`last_played`), ambil
+  YouTube Mix (`watch?v=<id>&list=RD<id>`), lalu tambahkan 2 track via
+  `autoplay_candidates` (buang seed, riwayat `played_ids`, duplikat, live/upcoming,
+  dan durasi >15 menit). Fallback pencarian judul bila mix kosong.
+- Permintaan pengguna disisipkan sebelum track autoplay lewat
+  `MusicPlayer.insert_request`; `add_to_queue` tetap append untuk refill. `Track.source`
+  bernilai `"user"`/`"autoplay"`.
+- `>stop` tidak mematikan autoplay. `disconnect()`, kegagalan `_recover_voice`, dan
+  putus voice tanpa lagu memanggil `reset_autoplay()` sehingga autoplay harus
+  dinyalakan ulang setelah `>join`.
+- Track yang gagal resolve atau terlalu panjang saat giliran dicatat ke riwayat agar
+  tidak ditawarkan ulang oleh autoplay (mencegah refill berulang tanpa akhir).
+- `>np` menampilkan field Autoplay; `>queue` menyebut autoplay aktif saat antrean kosong.
+- Test baru di `tests/test_music.py` untuk helper ID YouTube, insert request, state
+  autoplay, filter kandidat, seed/mix, refill end-to-end, reset saat disconnect, dan
+  command autoplay.
+
 #### Rincian fitur musik
 
 Input: `>play <judul lagu | link YouTube | link Spotify | playlist YouTube | playlist Spotify>`
@@ -433,15 +455,15 @@ Playlist handling:
 
 | Item | Detail |
 |---|---|
-| Command | `>play` (`>p`), `>join`, `>pause`, `>resume`, `>skip`, `>forceskip` (`>fs`), `>stop`, `>queue` (`>q`), `>np`, `>volume` (`>vol`), `>leave`, `>remove`, `>shuffle` |
+| Command | `>play` (`>p`), `>join`, `>pause`, `>resume`, `>skip`, `>forceskip` (`>fs`), `>stop`, `>queue` (`>q`), `>np`, `>volume` (`>vol`), `>leave`, `>remove`, `>shuffle`, `>autoplay` (`>ap`) |
 | Env | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` (opsional; metadata jatuh ke oEmbed jika kosong) |
-| Config | `MUSIC_MAX_QUEUE=50`, `MUSIC_MAX_TRACK_SECONDS=600`, `MUSIC_IDLE_DISCONNECT_SECONDS=300`, `MUSIC_EMPTY_CHANNEL_DISCONNECT_SECONDS=180`, `MUSIC_EXTRACT_TIMEOUT_SECONDS=120`, `MUSIC_DEFAULT_VOLUME=100`, `MUSIC_PREFETCH_COUNT=3`, `MUSIC_PLAYLIST_LIST_TIMEOUT_SECONDS=20`, endpoint Spotify |
+| Config | `MUSIC_MAX_QUEUE=100`, `MUSIC_MAX_TRACK_SECONDS=900`, `MUSIC_IDLE_DISCONNECT_SECONDS=300`, `MUSIC_EMPTY_CHANNEL_DISCONNECT_SECONDS=180`, `MUSIC_EXTRACT_TIMEOUT_SECONDS=60`, `MUSIC_DEFAULT_VOLUME=100`, `MUSIC_PREFETCH_COUNT=3`, `MUSIC_PLAYLIST_LIST_TIMEOUT_SECONDS=20`, `MUSIC_AUTOPLAY_BATCH=2`, `MUSIC_AUTOPLAY_MIX_LIMIT=25`, `MUSIC_AUTOPLAY_HISTORY_LIMIT=200`, endpoint Spotify |
 | Dependensi | `discord.py[voice]` (PyNaCl, davey), `yt-dlp >= 2026.12.6` |
 | Prasyarat host | `ffmpeg` |
 | Cog | `cogs/music.py` dengan class `Music` dan `MusicPlayer` per guild |
 | Akses | semua member yang di voice channel yang sama |
 | Perilaku skip | `>skip`: pemutar lagu langsung skip; non-pemutar vote lewat tombol (mayoritas ketat anggota manusia di voice). Bila pemutar tidak berada di voice channel atau `requester_id` tidak diketahui, skip langsung berlaku. `>forceskip` (`>fs`) untuk admin/owner, tanpa vote dan tanpa harus di voice. |
-| Test | klasifikasi input, urutan fallback, parsing oEmbed/Web API, antrean, durasi, tautan lagu (`display_url`/`track_from_entry`), track lazy (`track_from_flat_entry`/`track_from_spotify_metadata`), resolve/prefetch, stop/disconnect saat menyiapkan, pagination Spotify, leave, idle/empty disconnect, skip vote, forceskip, lifecycle vote |
+| Test | klasifikasi input, urutan fallback, parsing oEmbed/Web API, antrean, durasi, tautan lagu (`display_url`/`track_from_entry`), track lazy (`track_from_flat_entry`/`track_from_spotify_metadata`), resolve/prefetch, stop/disconnect saat menyiapkan, pagination Spotify, leave, idle/empty disconnect, skip vote, forceskip, lifecycle vote, autoplay (helper ID YouTube, insert request, state/reset, kandidat, seed/mix, refill, command) |
 | Docs | README (musik, permission voice, runbook update `yt-dlp`, troubleshooting), AGENTS, `scripts/check_music.py` |
 | Tahap 1 | ✅ fondasi voice + YouTube + antrean (commit 0f4a452) |
 | Tahap 2 | ✅ fallback Spotify → SoundCloud, hardening, test |

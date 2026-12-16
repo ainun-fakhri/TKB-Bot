@@ -2454,6 +2454,40 @@ def test_play_enqueues_request_before_autoplay_track(
     asyncio.run(run())
 
 
+def test_nowplaying_shows_autoplay_status() -> None:
+    async def run() -> None:
+        _, channel, ctx, cog, player = _voice_setup()
+        cog.players[ctx.guild.id] = player
+        player.voice_client = FakeVoiceClient(channel)
+        player.current = _track("A")
+        player.autoplay = True
+
+        await cog.nowplaying.callback(cog, ctx)
+
+        embed = ctx.channel.messages[-1]
+        assert any(
+            field.name == "Autoplay" and field.value == "aktif"
+            for field in embed.fields
+        )
+
+    asyncio.run(run())
+
+
+def test_queue_empty_message_mentions_autoplay() -> None:
+    async def run() -> None:
+        _, channel, ctx, cog, player = _voice_setup()
+        cog.players[ctx.guild.id] = player
+        player.voice_client = FakeVoiceClient(channel)
+        player.current = _track("A")
+        player.autoplay = True
+
+        await cog.queue.callback(cog, ctx)
+
+        assert any("Autoplay" in str(m) for m in ctx.channel.messages)
+
+    asyncio.run(run())
+
+
 def test_nowplaying_shows_preparing_status() -> None:
     async def run() -> None:
         _, channel, ctx, cog, player = _voice_setup()

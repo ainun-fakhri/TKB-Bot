@@ -29,10 +29,11 @@ Prefix default: `>`
 | `>leave` | Bot keluar dari voice channel |
 | `>remove <nomor>` | Hapus lagu dari antrean berdasarkan nomor |
 | `>shuffle` | Acak urutan antrean lagu |
+| `>autoplay` (`>ap`) | Nyalakan/matikan rekomendasi YouTube otomatis saat antrean habis; `on`, `off`, atau `status` |
 
 Hanya `>nrp` yang aktif di `cogs/productive.py`; command akademik lainnya masih dinonaktifkan (dikomentari).
 
-**Fitur musik**: `>play`, `>join`, `>pause`, `>resume`, `>skip`, `>forceskip` (`>fs`), `>stop`, `>queue`, `>np`, `>volume`, `>leave`, `>remove`, dan `>shuffle` sudah aktif.
+**Fitur musik**: `>play`, `>join`, `>pause`, `>resume`, `>skip`, `>forceskip` (`>fs`), `>stop`, `>queue`, `>np`, `>volume`, `>leave`, `>remove`, `>shuffle`, dan `>autoplay` (`>ap`) sudah aktif.
 Putar lagu dari judul, link YouTube, atau link Spotify. Jika YouTube gagal, bot memakai
 metadata Spotify untuk mencari di SoundCloud, lalu fallback langsung ke SoundCloud.
 
@@ -193,6 +194,31 @@ dilewati saat giliran dengan pesan yang jelas.
 - Bila voice terputus saat sebuah lagu sedang disiapkan, bot mencoba
   menyambung ulang lalu melanjutkan lagu itu (tidak pernah diputar dua kali)
 
+### Autoplay
+
+`>autoplay on` (`>ap on`) menyalakan rekomendasi otomatis; `>autoplay off`
+mematikannya dan `>autoplay status` menampilkan keadaannya. Tanpa argumen,
+command ini menjadi toggle. Autoplay hanya bisa dinyalakan saat bot sudah berada
+di voice channel dan pengguna berada di channel yang sama.
+
+Saat antrean kosong dan autoplay aktif, bot mengambil YouTube Mix dari **lagu
+terbaru yang diputar** (termasuk setelah `>stop` lalu `>play` lagu baru) dan
+menambahkan **2 lagu rekomendasi**. Stream tiap lagu baru dicari saat giliran,
+sama seperti playlist. Lagu yang tersedia, tidak live, tidak duplikat, dan tidak
+melebihi batas durasi diprioritaskan; bila mix tidak menghasilkan kandidat, bot
+mencoba pencarian judul sebagai fallback. Bila tetap tidak ada, musik berhenti
+dengan pesan.
+
+- `>stop` hanya menghentikan lagu; autoplay tetap aktif dan akan mengisi ulang
+  antrean saat lagu baru diputar.
+- Permintaan pengguna lewat `>play` selalu masuk antrean **sebelum** lagu
+  autoplay, dan urutan antar pengguna tetap FIFO.
+- Keluar dari voice channel (termasuk disconnect otomatis karena channel kosong
+  atau gagal memulihkan koneksi) mematikan autoplay dan membersihkan riwayatnya;
+  nyalakan ulang setelah `>join`.
+- Riwayat lagu yang sudah diputar dibatasi agar rekomendasi tidak berulang, dan
+  state autoplay disimpan di memori sehingga hilang saat bot restart.
+
 ### Urutan sumber dan batasan
 
 1. **Playlist YouTube**: daftar flat → stream per lagu saat giliran
@@ -204,6 +230,9 @@ dilewati saat giliran dengan pesan yang jelas.
 | Item | Nilai |
 |---|---|
 | Antrean per guild | 100 track |
+| Autoplay per refill | 2 track |
+| Autoplay mix | hingga 25 entri |
+| Riwayat autoplay | 200 ID |
 | Prefetch playlist | 3 track ke depan |
 | Timeout daftar playlist | 20 detik |
 | Durasi maksimum | 15 menit (durasi tidak diketahui tetap dicoba) |

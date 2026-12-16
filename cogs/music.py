@@ -2356,6 +2356,11 @@ class Music(commands.Cog):
         else:
             status = "▶️ Diputar"
         embed.add_field(name="Status", value=status, inline=True)
+        embed.add_field(
+            name="Autoplay",
+            value="aktif" if player.autoplay else "nonaktif",
+            inline=True,
+        )
         if player.current.thumbnail:
             embed.set_thumbnail(url=player.current.thumbnail)
         await ctx.send(embed=embed)
@@ -2365,11 +2370,20 @@ class Music(commands.Cog):
         player = self.get_player(ctx.guild)
         player.refresh_state()
         if not player.queue:
-            await ctx.send(
-                "❌ Antrean kosong."
-                if not player.current
-                else "Tidak ada antrian"
-            )
+            if player.autoplay:
+                if player.current:
+                    await ctx.send(
+                        "Antrean kosong. Autoplay aktif — rekomendasi akan "
+                        "ditambahkan setelah lagu ini selesai."
+                    )
+                else:
+                    await ctx.send("Antrean kosong. Autoplay aktif.")
+            else:
+                await ctx.send(
+                    "❌ Antrean kosong."
+                    if not player.current
+                    else "Tidak ada antrian"
+                )
             return
         
         view = MusicQueueView(
