@@ -2440,6 +2440,56 @@ class Music(commands.Cog):
             return False
         return True
 
+    @commands.command(
+        help="Aktifkan/matikan autoplay rekomendasi YouTube saat antrean habis",
+        aliases=["ap"],
+    )
+    async def autoplay(
+        self,
+        ctx: commands.Context,
+        action: Optional[str] = None,
+    ) -> None:
+        if ctx.guild is None:
+            await ctx.send("❌ Command musik hanya bisa dipakai di server.")
+            return
+
+        player = self.get_player(ctx.guild)
+        player.refresh_state()
+        choice = (action or "").strip().lower()
+
+        if choice == "status":
+            state = "aktif" if player.autoplay else "nonaktif"
+            await ctx.send(f"🔁 Autoplay: **{state}**.")
+            return
+
+        if choice == "off" or (not choice and player.autoplay):
+            player.autoplay = False
+            await ctx.send("⏹️ Autoplay **nonaktif**.")
+            return
+
+        if choice not in ("", "on"):
+            await ctx.send(
+                f"❌ Gunakan `{config.PREFIX}autoplay on`, "
+                f"`{config.PREFIX}autoplay off`, atau "
+                f"`{config.PREFIX}autoplay status`."
+            )
+            return
+
+        if not player.voice_client or not player.voice_client.is_connected():
+            await ctx.send(
+                "❌ Bot belum berada di voice channel. Gunakan `>join` atau "
+                "`>play` dulu."
+            )
+            return
+        if not await self._require_same_voice(ctx, player):
+            return
+
+        player.autoplay = True
+        await ctx.send(
+            "🔁 Autoplay **aktif** — rekomendasi YouTube akan diputar "
+            "otomatis saat antrean habis."
+        )
+
     @commands.command(help="Bot keluar dari voice channel")
     async def leave(self, ctx: commands.Context) -> None:
         if ctx.guild is None:

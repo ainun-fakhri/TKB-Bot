@@ -1405,6 +1405,78 @@ def _leave_setup() -> tuple[FakeGuild, FakeVoiceChannel, Music, MusicPlayer]:
     return guild, channel, cog, player
 
 
+def test_autoplay_command_toggles_and_reports_status() -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        ctx = FakeContext(guild, channel)
+
+        await cog.autoplay.callback(cog, ctx)
+        assert player.autoplay is True
+        assert "aktif" in str(ctx.channel.messages[-1])
+
+        await cog.autoplay.callback(cog, ctx, "off")
+        assert player.autoplay is False
+
+        await cog.autoplay.callback(cog, ctx, "status")
+        assert "nonaktif" in str(ctx.channel.messages[-1])
+
+    asyncio.run(run())
+
+
+def test_autoplay_command_requires_bot_in_voice() -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        player.voice_client = None
+        guild.voice_client = None
+        ctx = FakeContext(guild, channel)
+
+        await cog.autoplay.callback(cog, ctx, "on")
+
+        assert player.autoplay is False
+        assert any("voice channel" in str(m) for m in ctx.channel.messages)
+
+    asyncio.run(run())
+
+
+def test_autoplay_command_requires_same_voice_channel() -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        other = FakeVoiceChannel(11, guild, name="Lain")
+        ctx = FakeContext(guild, other)
+
+        await cog.autoplay.callback(cog, ctx, "on")
+
+        assert player.autoplay is False
+        assert any("sama" in str(m) for m in ctx.channel.messages)
+
+    asyncio.run(run())
+
+
+def test_autoplay_command_can_turn_off_outside_voice() -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        player.autoplay = True
+        ctx = FakeContext(guild, None)
+
+        await cog.autoplay.callback(cog, ctx, "off")
+
+        assert player.autoplay is False
+
+    asyncio.run(run())
+
+
+def test_autoplay_command_rejects_unknown_action() -> None:
+    async def run() -> None:
+        guild, channel, cog, _ = _leave_setup()
+        ctx = FakeContext(guild, channel)
+
+        await cog.autoplay.callback(cog, ctx, "nyala")
+
+        assert any("Gunakan" in str(m) for m in ctx.channel.messages)
+
+    asyncio.run(run())
+
+
 def test_leave_rejects_user_not_in_voice_channel() -> None:
     async def run() -> None:
         guild, channel, cog, player = _leave_setup()
