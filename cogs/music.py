@@ -1100,6 +1100,80 @@ class Music(commands.Cog):
             if player.prefetch_task is current:
                 player.prefetch_task = None
 
+    async def autoplay_refill(
+        self,
+        player: MusicPlayer,
+        channel: discord.abc.Messageable,
+        token: int,
+    ) -> list[Track]:
+        """Tambah lagu rekomendasi YouTube saat antrean habis."""
+        remaining = config.MUSIC_MAX_QUEUE - len(player.queue)
+        if remaining <= 0 or player.last_played is None:
+            return []
+
+        seed_track = player.last_played
+        seed_id = await self.find_autoplay_seed(seed_track)
+        if token != player.playback_token:
+            return []
+        if not seed_id:
+            await channel.send(
+                "🎵 Autoplay: tidak menemukan rekomendasi, musik berhenti."
+            )
+            return []
+
+        entries = await self.fetch_autoplay_mix(seed_id)
+        if token != player.playback_token:
+            return []
+
+        known = set(player.played_ids) | {
+            utils.youtube_video_id(track.webpage_url)
+            for track in player.queue
+        }
+        known.discard("")
+        batch = min(config.MUSIC_AUTOPLAY_BATCH, remaining)
+        tracks = autoplay_candidates(
+            entries,
+            seed_id,
+            known,
+            batch,
+            config.MUSIC_MAX_TRACK_SECONDS,
+        )
+
+        if not tracks:
+            fallback = await self.extract_youtube(
+                f"{seed_track.title} {seed_track.uploader}"
+            )
+            if token != player.playback_token:
+                return []
+            if fallback is not None:
+                fallback_id = utils.youtube_video_id(fallback.webpage_url)
+                if fallback_id not in known:
+                    fallback.source = "autoplay"
+                    tracks = [fallback]
+
+        if not tracks:
+            await channel.send(
+                "🎵 Autoplay: tidak menemukan rekomendasi, musik berhenti."
+            )
+            return []
+
+        added: list[Track] = []
+        for track in tracks:
+            try:
+                player.add_to_queue(track)
+            except ValueError:
+                break
+            added.append(track)
+
+        if not added:
+            return []
+
+        await channel.send(
+            f"🎶 Autoplay: {len(added)} lagu rekomendasi ditambahkan "
+            f"(dari **{seed_track.title}**)."
+        )
+        return added
+
     @staticmethod
     def ffmpeg_before_options(track: Track) -> str:
         """Ops ffmpeg sebelum input, termasuk User-Agent dari yt-dlp."""
@@ -1522,7 +1596,20 @@ class Music(commands.Cog):
 
         await self._close_skip_vote(player, "Vote berakhir karena lagu berganti.")
 
-        while player.queue:
+        while True:
+            if not player.queue:
+                if not player.autoplay:
+                    break
+                token = player.playback_token
+                added = await self.autoplay_refill(player, channel, token)
+                if token != player.playback_token:
+                    for track in added:
+                        if track in player.queue:
+                            player.queue.remove(track)
+                    return
+                if not added:
+                    break
+                continue
             player.cancel_idle_disconnect()
             track = player.queue.pop(0)
             resolved: Optional[Track] = track
@@ -1561,6 +1648,9 @@ class Music(commands.Cog):
 
                 if resolved is None or not resolved.is_resolved:
                     player.current = None
+                    player.remember_played(
+                        utils.youtube_video_id(track.webpage_url)
+                    )
                     await channel.send(
                         f"⚠️ Lewati **{track.title}**: tidak tersedia."
                     )
@@ -1574,6 +1664,9 @@ class Music(commands.Cog):
                 player.current = None
                 player.is_playing = False
                 player.is_paused = False
+                player.remember_played(
+                    utils.youtube_video_id(track.webpage_url)
+                )
                 await channel.send(
                     "⚠️ Lewati "
                     f"**{track.title}**: terlalu panjang "
@@ -1594,6 +1687,8 @@ class Music(commands.Cog):
 
             token = player.next_playback_token()
             player.current = track
+            player.last_played = track
+            player.remember_played(utils.youtube_video_id(track.webpage_url))
             stderr_buffer = io.BytesIO()
 
             try:

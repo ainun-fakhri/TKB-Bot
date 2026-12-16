@@ -1932,6 +1932,294 @@ def test_play_next_schedules_prefetch_after_start(
     asyncio.run(run())
 
 
+def _autoplay_setup(monkeypatch: pytest.MonkeyPatch):
+    _, channel, _, cog, player = _voice_setup()
+    player.voice_client = FakeVoiceClient(channel)
+    player.autoplay = True
+    player.last_played = Track(
+        title="Seed", webpage_url="https://www.youtube.com/watch?v=seed0000001"
+    )
+    monkeypatch.setattr(cog, "schedule_prefetch", lambda p: None)
+    return cog, player, channel
+
+
+def test_autoplay_refill_adds_two_tracks_and_continues(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        cog, player, _ = _autoplay_setup(monkeypatch)
+
+        async def fake_seed(track):
+            return "seed0000001"
+
+        async def fake_mix(seed_id):
+            return [
+                _mix_entry("next0000001", title="Rekomendasi 1"),
+                _mix_entry("next0000002", title="Rekomendasi 2"),
+            ]
+
+        async def fake_resolve(p, track):
+            track.url = "https://example.com/stream"
+            return track
+
+        monkeypatch.setattr(cog, "find_autoplay_seed", fake_seed)
+        monkeypatch.setattr(cog, "fetch_autoplay_mix", fake_mix)
+        monkeypatch.setattr(cog, "resolve_pending", fake_resolve)
+        text = FakeTextChannel()
+
+        await cog.play_next(player, text)
+
+        assert player.current.title == "Rekomendasi 1"
+        assert [track.title for track in player.queue] == ["Rekomendasi 2"]
+        assert any("Autoplay" in str(m) for m in text.messages)
+
+    asyncio.run(run())
+
+
+def test_autoplay_refill_stops_when_nothing_playable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        cog, player, _ = _autoplay_setup(monkeypatch)
+
+        async def fake_seed(track):
+            return "seed0000001"
+
+        async def fake_mix(seed_id):
+            return [_mix_entry("seed0000001")]
+
+        async def fake_extract(query):
+            return None
+
+        monkeypatch.setattr(cog, "find_autoplay_seed", fake_seed)
+        monkeypatch.setattr(cog, "fetch_autoplay_mix", fake_mix)
+        monkeypatch.setattr(cog, "extract_youtube", fake_extract)
+        text = FakeTextChannel()
+
+        await cog.play_next(player, text)
+
+        assert player.idle_task is not None
+        assert player.current is None
+        assert any("tidak menemukan rekomendasi" in str(m) for m in text.messages)
+
+    asyncio.run(run())
+
+
+def test_autoplay_refill_stops_when_seed_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        cog, player, _ = _autoplay_setup(monkeypatch)
+
+        async def fake_seed(track):
+            return ""
+
+        async def fake_mix(seed_id):
+            raise AssertionError("mix tidak boleh diambil tanpa seed")
+
+        monkeypatch.setattr(cog, "find_autoplay_seed", fake_seed)
+        monkeypatch.setattr(cog, "fetch_autoplay_mix", fake_mix)
+        text = FakeTextChannel()
+
+        added = await cog.autoplay_refill(player, text, 0)
+
+        assert added == []
+        assert any("tidak menemukan rekomendasi" in str(m) for m in text.messages)
+
+    asyncio.run(run())
+
+
+def test_autoplay_refill_falls_back_to_title_search(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        cog, player, _ = _autoplay_setup(monkeypatch)
+
+        async def fake_seed(track):
+            return "seed0000001"
+
+        async def fake_mix(seed_id):
+            return []
+
+        async def fake_extract(query):
+            return Track(
+                title="Hasil Pencarian",
+                url="https://example.com/stream",
+                webpage_url="https://www.youtube.com/watch?v=fallback001",
+            )
+
+        monkeypatch.setattr(cog, "find_autoplay_seed", fake_seed)
+        monkeypatch.setattr(cog, "fetch_autoplay_mix", fake_mix)
+        monkeypatch.setattr(cog, "extract_youtube", fake_extract)
+
+        added = await cog.autoplay_refill(player, FakeTextChannel(), 0)
+
+        assert [track.title for track in added] == ["Hasil Pencarian"]
+        assert added[0].source == "autoplay"
+
+    asyncio.run(run())
+
+
+def test_play_next_records_last_played_track(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, channel, _, cog, player = _voice_setup()
+        player.voice_client = FakeVoiceClient(channel)
+        track = Track(
+            title="Diputar",
+            url="https://example.com/stream",
+            webpage_url="https://www.youtube.com/watch?v=played00001",
+        )
+        player.queue.append(track)
+        monkeypatch.setattr(cog, "schedule_prefetch", lambda p: None)
+
+        await cog.play_next(player, FakeTextChannel())
+
+        assert player.last_played is track
+        assert player.played_ids == ["played00001"]
+
+    asyncio.run(run())
+
+
+def test_autoplay_refill_ignores_stop_during_fetch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        cog, player, _ = _autoplay_setup(monkeypatch)
+        fetched: list[str] = []
+
+        async def fake_seed(track):
+            return "seed0000001"
+
+        async def fake_mix(seed_id):
+            fetched.append(seed_id)
+            player.next_playback_token()
+            return [_mix_entry("next0000001")]
+
+        monkeypatch.setattr(cog, "find_autoplay_seed", fake_seed)
+        monkeypatch.setattr(cog, "fetch_autoplay_mix", fake_mix)
+
+        await cog.play_next(player, FakeTextChannel())
+
+        assert fetched == ["seed0000001"]
+        assert player.queue == []
+        assert player.voice_client.playing is False
+
+    asyncio.run(run())
+
+
+def test_autoplay_refill_respects_remaining_capacity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        cog, player, _ = _autoplay_setup(monkeypatch)
+        player.queue.extend(
+            Track(title=f"isi{i}", url="https://example.com/s")
+            for i in range(config.MUSIC_MAX_QUEUE - 1)
+        )
+
+        async def fake_seed(track):
+            return "seed0000001"
+
+        async def fake_mix(seed_id):
+            return [_mix_entry("next0000001"), _mix_entry("next0000002")]
+
+        monkeypatch.setattr(cog, "find_autoplay_seed", fake_seed)
+        monkeypatch.setattr(cog, "fetch_autoplay_mix", fake_mix)
+
+        added = await cog.autoplay_refill(player, FakeTextChannel(), 0)
+
+        assert len(added) == 1
+        assert len(player.queue) == config.MUSIC_MAX_QUEUE
+
+    asyncio.run(run())
+
+
+def test_autoplay_refill_uses_latest_played_track_as_seed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        cog, player, _ = _autoplay_setup(monkeypatch)
+        player.last_played = Track(
+            title="Terbaru", webpage_url="https://youtu.be/newest00001"
+        )
+        seen: list[str] = []
+
+        async def fake_seed(track):
+            seen.append(track.title)
+            return "newest00001"
+
+        async def fake_mix(seed_id):
+            return [_mix_entry("next0000001")]
+
+        monkeypatch.setattr(cog, "find_autoplay_seed", fake_seed)
+        monkeypatch.setattr(cog, "fetch_autoplay_mix", fake_mix)
+
+        await cog.autoplay_refill(player, FakeTextChannel(), 0)
+
+        assert seen == ["Terbaru"]
+
+    asyncio.run(run())
+
+
+def test_autoplay_off_does_not_refill(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, channel, _, cog, player = _voice_setup()
+        player.voice_client = FakeVoiceClient(channel)
+        player.autoplay = False
+        called = []
+
+        async def fake_refill(p, c, t):
+            called.append(p)
+            return []
+
+        monkeypatch.setattr(cog, "autoplay_refill", fake_refill)
+
+        await cog.play_next(player, FakeTextChannel())
+
+        assert called == []
+        assert player.idle_task is not None
+
+    asyncio.run(run())
+
+
+def test_autoplay_failed_track_is_not_retried(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        cog, player, _ = _autoplay_setup(monkeypatch)
+
+        async def fake_seed(track):
+            return "seed0000001"
+
+        async def fake_mix(seed_id):
+            return [_mix_entry("bad00000001", title="Rusak")]
+
+        async def fake_resolve(p, track):
+            return None
+
+        async def fake_extract(query):
+            return None
+
+        monkeypatch.setattr(cog, "find_autoplay_seed", fake_seed)
+        monkeypatch.setattr(cog, "fetch_autoplay_mix", fake_mix)
+        monkeypatch.setattr(cog, "resolve_pending", fake_resolve)
+        monkeypatch.setattr(cog, "extract_youtube", fake_extract)
+        text = FakeTextChannel()
+
+        await asyncio.wait_for(cog.play_next(player, text), timeout=1)
+
+        assert sum(
+            "tidak menemukan rekomendasi" in str(m) for m in text.messages
+        ) == 1
+        assert player.idle_task is not None
+
+    asyncio.run(run())
+
+
 def test_play_next_is_serialized_by_lock(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
