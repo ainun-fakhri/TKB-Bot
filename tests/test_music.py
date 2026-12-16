@@ -12,6 +12,7 @@ from cogs.music import (
     Music,
     MusicPlayer,
     Track,
+    autoplay_candidates,
     first_entry,
     track_from_entry,
     track_from_flat_entry,
@@ -537,6 +538,66 @@ def test_track_from_flat_entry_builds_unresolved_youtube_track() -> None:
 
 def test_track_from_flat_entry_rejects_entry_without_id_or_url() -> None:
     assert track_from_flat_entry({"title": "Lagu"}, "YouTube") is None
+
+
+def _mix_entry(
+    video_id: str,
+    *,
+    title: str = "Lagu",
+    duration: int = 200,
+    live_status: str | None = None,
+) -> dict:
+    entry = {
+        "id": video_id,
+        "title": title,
+        "duration": duration,
+        "uploader": "Channel",
+        "url": f"https://www.youtube.com/watch?v={video_id}",
+    }
+    if live_status:
+        entry["live_status"] = live_status
+    return entry
+
+
+def test_autoplay_candidates_filters_and_marks_source() -> None:
+    entries = [
+        _mix_entry("seed0000001"),
+        _mix_entry("played00001"),
+        _mix_entry("ok000000001"),
+        _mix_entry("ok000000001", title="Duplikat"),
+        _mix_entry("live0000001", live_status="is_live"),
+        _mix_entry("long0000001", duration=1000),
+        {"title": "tanpa id"},
+        "bukan dict",
+    ]
+
+    result = autoplay_candidates(
+        entries,
+        seed_id="seed0000001",
+        played_ids={"played00001"},
+        limit=5,
+        max_seconds=900,
+    )
+
+    assert [track.webpage_url for track in result] == [
+        "https://www.youtube.com/watch?v=ok000000001"
+    ]
+    assert result[0].source == "autoplay"
+
+
+def test_autoplay_candidates_respects_limit_and_unknown_duration() -> None:
+    entries = [_mix_entry(f"ok{i:09d}", duration=0) for i in range(5)]
+
+    result = autoplay_candidates(
+        entries, seed_id="", played_ids=set(), limit=2, max_seconds=900
+    )
+
+    assert len(result) == 2
+
+
+def test_autoplay_candidates_handles_non_list_payload() -> None:
+    assert autoplay_candidates(None, "", set(), 2, 900) == []
+    assert autoplay_candidates([], "", set(), 0, 900) == []
 
 
 def test_track_from_spotify_metadata_builds_lazy_search_track() -> None:

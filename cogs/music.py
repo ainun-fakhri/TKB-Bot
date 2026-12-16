@@ -11,7 +11,7 @@ import shlex
 import shutil
 import time
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any, Collection, Optional
 
 import aiohttp
 import discord
@@ -429,6 +429,46 @@ def track_from_flat_entry(
         thumbnail=_entry_thumbnail(entry),
         query=utils.MusicQuery(kind="youtube", value=webpage_url),
     )
+
+
+def autoplay_candidates(
+    entries: object,
+    seed_id: str,
+    played_ids: Collection[str],
+    limit: int,
+    max_seconds: int,
+) -> list[Track]:
+    """Saring entri flat YouTube Mix menjadi track autoplay yang layak."""
+    if limit <= 0 or not isinstance(entries, list):
+        return []
+
+    tracks: list[Track] = []
+    seen: set[str] = set()
+    for entry in entries:
+        if len(tracks) >= limit:
+            break
+        if not isinstance(entry, dict):
+            continue
+        video_id = entry.get("id")
+        if not isinstance(video_id, str) or not video_id:
+            continue
+        if video_id == seed_id or video_id in played_ids or video_id in seen:
+            continue
+        if entry.get("live_status") in ("is_live", "is_upcoming"):
+            continue
+        try:
+            duration = int(entry.get("duration") or 0)
+        except (TypeError, ValueError):
+            duration = 0
+        if not utils.is_track_duration_allowed(duration, max_seconds):
+            continue
+        track = track_from_flat_entry(entry, "YouTube")
+        if track is None:
+            continue
+        track.source = "autoplay"
+        seen.add(video_id)
+        tracks.append(track)
+    return tracks
 
 
 def track_from_spotify_metadata(metadata: utils.SpotifyTrackMetadata) -> Track:
