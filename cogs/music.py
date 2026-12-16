@@ -55,6 +55,7 @@ class Track:
     query: Optional[utils.MusicQuery] = None
     resolve_failed: bool = False
     requester_id: int = 0
+    source: str = "user"
 
     @property
     def duration_text(self) -> str:
@@ -99,15 +100,29 @@ class MusicPlayer:
     drop_prepared_track: bool = False
     skip_vote: Optional[SkipVoteView] = None
 
-    def add_to_queue(self, track: Track) -> int:
-        """Tambah track ke antrean, kembalikan posisi."""
+    def _ensure_queue_space(self) -> None:
+        """Lempar `ValueError` bila antrean sudah penuh."""
         if len(self.queue) >= config.MUSIC_MAX_QUEUE:
             raise ValueError(
                 f"Antrean penuh ({config.MUSIC_MAX_QUEUE} track). "
                 "Tunggu track selesai atau gunakan `>skip`."
             )
+
+    def add_to_queue(self, track: Track) -> int:
+        """Tambah track ke ujung antrean, kembalikan posisi."""
+        self._ensure_queue_space()
         self.queue.append(track)
         return len(self.queue)
+
+    def insert_request(self, track: Track) -> int:
+        """Sisipkan permintaan pengguna sebelum track autoplay pertama."""
+        self._ensure_queue_space()
+        index = 0
+        for position, queued in enumerate(self.queue):
+            if queued.source != "autoplay":
+                index = position + 1
+        self.queue.insert(index, track)
+        return index + 1
 
     def shuffle_queue(self) -> int:
         """Acak antrean lagu yang belum diputar; kembalikan jumlah lagu."""
@@ -1614,7 +1629,7 @@ class Music(commands.Cog):
 
             try:
                 track.requester_id = ctx.author.id
-                position = player.add_to_queue(track)
+                position = player.insert_request(track)
             except ValueError as e:
                 await ctx.send(f"❌ {str(e)}")
                 return
@@ -1681,7 +1696,7 @@ class Music(commands.Cog):
         for track in tracks:
             try:
                 track.requester_id = ctx.author.id
-                player.add_to_queue(track)
+                player.insert_request(track)
                 added += 1
             except ValueError:
                 break
@@ -1778,7 +1793,7 @@ class Music(commands.Cog):
         for track in tracks:
             try:
                 track.requester_id = ctx.author.id
-                player.add_to_queue(track)
+                player.insert_request(track)
                 added += 1
             except ValueError:
                 break
