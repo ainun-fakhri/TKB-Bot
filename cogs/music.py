@@ -652,10 +652,94 @@ class Music(commands.Cog):
         )
         return tracks, skipped
 
+    async def find_autoplay_seed(self, track: Track) -> str:
+        """Cari video ID YouTube sebagai seed rekomendasi autoplay."""
+        video_id = utils.youtube_video_id(track.webpage_url)
+        if video_id:
+            return video_id
+
+        query = f"ytsearch1: {track.title} {track.uploader}".strip()
+        options = {
+            **YDL_BASE_OPTIONS,
+            "noplaylist": True,
+            "extract_flat": "in_playlist",
+            "js_runtimes": self.ydl_js_runtimes(),
+        }
+        try:
+            with YoutubeDL(options) as ydl:
+                info = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        ydl.extract_info,
+                        query,
+                        download=False,
+                    ),
+                    timeout=config.MUSIC_PLAYLIST_LIST_TIMEOUT_SECONDS,
+                )
+        except (DownloadError, asyncio.TimeoutError):
+            log.warning(
+                "Gagal mencari seed autoplay untuk '%s'", track.title
+            )
+            return ""
+        except Exception:
+            log.exception(
+                "Error tak terduga saat mencari seed autoplay: %s",
+                track.title,
+            )
+            return ""
+
+        entry = first_entry(info)
+        if not entry:
+            return ""
+        entry_id = entry.get("id")
+        if isinstance(entry_id, str) and entry_id:
+            return entry_id
+        return utils.youtube_video_id(str(entry.get("url") or ""))
+
+    async def fetch_autoplay_mix(self, seed_id: str) -> list[dict[str, Any]]:
+        """Ambil daftar entri flat YouTube Mix yang berkaitan dengan seed."""
+        if not seed_id:
+            return []
+
+        mix_url = (
+            f"https://www.youtube.com/watch?v={seed_id}&list=RD{seed_id}"
+        )
+        options = {
+            **YDL_BASE_OPTIONS,
+            "noplaylist": False,
+            "ignoreerrors": True,
+            "extract_flat": "in_playlist",
+            "playlistend": config.MUSIC_AUTOPLAY_MIX_LIMIT,
+            "js_runtimes": self.ydl_js_runtimes(),
+        }
+        try:
+            with YoutubeDL(options) as ydl:
+                info = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        ydl.extract_info,
+                        mix_url,
+                        download=False,
+                    ),
+                    timeout=config.MUSIC_PLAYLIST_LIST_TIMEOUT_SECONDS,
+                )
+        except (DownloadError, asyncio.TimeoutError):
+            log.warning("Gagal ambil mix autoplay untuk seed %s", seed_id)
+            return []
+        except Exception:
+            log.exception(
+                "Error tak terduga saat ambil mix autoplay: %s", seed_id
+            )
+            return []
+
+        if not isinstance(info, dict):
+            return []
+        entries = info.get("entries")
+        if not isinstance(entries, list):
+            return []
+        return [entry for entry in entries if isinstance(entry, dict)]
+
     async def extract_soundcloud(self, query: str) -> Optional[Track]:
         """Ekstrak track dari SoundCloud via yt-dlp."""
         return await self._extract(query, "scsearch", "SoundCloud")
-
     async def extract_spotify_playlist(
         self,
         playlist_id: str,

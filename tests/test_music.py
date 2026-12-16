@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import discord
 import pytest
+from yt_dlp.utils import DownloadError
 
 import config
 import utils
@@ -1272,6 +1273,91 @@ def test_recover_voice_reports_failure_after_attempts(
         assert player.autoplay is False
         assert player.last_played is None
         assert player.played_ids == []
+
+    asyncio.run(run())
+
+
+def test_find_autoplay_seed_prefers_youtube_url() -> None:
+    async def run() -> None:
+        cog = Music.__new__(Music)
+        track = Track(
+            title="A",
+            webpage_url="https://www.youtube.com/watch?v=hhn-nGSuenM",
+        )
+
+        assert await cog.find_autoplay_seed(track) == "hhn-nGSuenM"
+
+    asyncio.run(run())
+
+
+def test_find_autoplay_seed_searches_title_for_non_youtube_track(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        cog = Music.__new__(Music)
+        captured: dict[str, object] = {}
+
+        def fake_extract(self_ydl, url, download=False):
+            captured["url"] = url
+            captured["opts"] = self_ydl.params
+            return {"entries": [{"id": "found000001"}]}
+
+        monkeypatch.setattr("cogs.music.YoutubeDL.extract_info", fake_extract)
+        track = Track(
+            title="Kenangan Terindah",
+            uploader="SamSonS",
+            webpage_url="https://soundcloud.com/samsons/kenangan-terindah",
+        )
+
+        assert await cog.find_autoplay_seed(track) == "found000001"
+        assert str(captured["url"]).startswith("ytsearch1:")
+
+    asyncio.run(run())
+
+
+def test_fetch_autoplay_mix_requests_radio_playlist(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        cog = Music.__new__(Music)
+        captured: dict[str, object] = {}
+
+        def fake_extract(self_ydl, url, download=False):
+            captured["url"] = url
+            captured["opts"] = self_ydl.params
+            return {"entries": [{"id": "a"}, {"id": "b"}]}
+
+        monkeypatch.setattr("cogs.music.YoutubeDL.extract_info", fake_extract)
+
+        entries = await cog.fetch_autoplay_mix("seed0000001")
+
+        assert entries == [{"id": "a"}, {"id": "b"}]
+        assert captured["url"] == (
+            "https://www.youtube.com/watch?v=seed0000001&list=RDseed0000001"
+        )
+        assert captured["opts"]["playlistend"] == config.MUSIC_AUTOPLAY_MIX_LIMIT
+        assert captured["opts"]["extract_flat"] == "in_playlist"
+
+    asyncio.run(run())
+
+
+def test_fetch_autoplay_mix_returns_empty_on_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        cog = Music.__new__(Music)
+
+        def failing(error):
+            def fake_extract(self_ydl, url, download=False):
+                raise error
+
+            return fake_extract
+
+        for error in (DownloadError("gagal"), asyncio.TimeoutError()):
+            monkeypatch.setattr(
+                "cogs.music.YoutubeDL.extract_info", failing(error)
+            )
+            assert await cog.fetch_autoplay_mix("seed0000001") == []
 
     asyncio.run(run())
 
