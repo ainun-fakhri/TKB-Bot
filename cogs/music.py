@@ -658,7 +658,10 @@ class Music(commands.Cog):
         if video_id:
             return video_id
 
-        query = f"ytsearch1: {track.title} {track.uploader}".strip()
+        query_text = " ".join(
+            part for part in (track.title, track.uploader) if part
+        )
+        query = f"ytsearch1: {query_text}"
         options = {
             **YDL_BASE_OPTIONS,
             "noplaylist": True,
@@ -740,6 +743,7 @@ class Music(commands.Cog):
     async def extract_soundcloud(self, query: str) -> Optional[Track]:
         """Ekstrak track dari SoundCloud via yt-dlp."""
         return await self._extract(query, "scsearch", "SoundCloud")
+
     async def extract_spotify_playlist(
         self,
         playlist_id: str,
@@ -1603,9 +1607,12 @@ class Music(commands.Cog):
                 token = player.playback_token
                 added = await self.autoplay_refill(player, channel, token)
                 if token != player.playback_token:
-                    for track in added:
-                        if track in player.queue:
-                            player.queue.remove(track)
+                    added_ids = {id(track) for track in added}
+                    player.queue[:] = [
+                        track
+                        for track in player.queue
+                        if id(track) not in added_ids
+                    ]
                     return
                 if not added:
                     break
