@@ -408,3 +408,22 @@ def test_config_sholat_uses_v3() -> None:
     assert "{period}" in config.SHOLAT_API_URL
     assert config.SHOLAT_PAGE_SIZE == 25
     assert config.SHOLAT_LOCATIONS_PATH.is_file()
+
+
+@pytest.mark.parametrize(
+    "url,expected",
+    [
+        ("https://www.youtube.com/watch?v=hhn-nGSuenM", "hhn-nGSuenM"),
+        ("youtube.com/watch?app=desktop&v=hhn-nGSuenM&list=RDhhn-nGSuenM", "hhn-nGSuenM"),
+        ("https://youtu.be/hhn-nGSuenM?si=abc", "hhn-nGSuenM"),
+        ("https://youtube.com/shorts/hhn-nGSuenM", "hhn-nGSuenM"),
+        ("https://music.youtube.com/watch?v=hhn-nGSuenM", "hhn-nGSuenM"),
+        ("https://www.youtube.com/live/hhn-nGSuenM", "hhn-nGSuenM"),
+        ("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC", ""),
+        ("https://soundcloud.com/artist/song", ""),
+        ("Semua Tentang Kita", ""),
+        ("", ""),
+    ],
+)
+def test_youtube_video_id(url: str, expected: str) -> None:
+    assert utils.youtube_video_id(url) == expected

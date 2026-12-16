@@ -437,6 +437,11 @@ SPOTIFY_PLAYLIST_URL_PATTERN = re.compile(
     r"([A-Za-z0-9]{22})(?:[?#]\S*)?$",
     re.IGNORECASE,
 )
+YOUTUBE_VIDEO_ID_PATTERN = re.compile(
+    r"(?:youtube\.com/(?:watch\?(?:[^\s]*&)?v=|shorts/|live/)|youtu\.be/)"
+    r"([-A-Za-z0-9_]+)",
+    re.IGNORECASE,
+)
 
 MusicQueryKind = Literal["youtube", "youtube_playlist", "spotify", "spotify_playlist", "search"]
 
@@ -588,6 +593,12 @@ def is_track_duration_allowed(seconds: int, max_seconds: int) -> bool:
     if max_seconds < 1:
         raise ValueError("max_seconds harus lebih dari 0")
     return seconds <= 0 or seconds <= max_seconds
+
+
+def youtube_video_id(url: str) -> str:
+    """Ambil ID video YouTube dari URL; kembalikan string kosong bila bukan YouTube."""
+    match = YOUTUBE_VIDEO_ID_PATTERN.search(url or "")
+    return match.group(1) if match else ""
 
 
 def required_skip_votes(human_count: int) -> int:
