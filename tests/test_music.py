@@ -2043,7 +2043,9 @@ def test_autoplay_refill_adds_two_tracks_and_continues(
 
         assert player.current.title == "Rekomendasi 1"
         assert [track.title for track in player.queue] == ["Rekomendasi 2"]
-        assert any("Autoplay" in str(m) for m in text.messages)
+        assert not any(
+            "lagu rekomendasi ditambahkan" in str(m) for m in text.messages
+        )
 
     asyncio.run(run())
 

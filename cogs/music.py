@@ -1172,10 +1172,6 @@ class Music(commands.Cog):
         if not added:
             return []
 
-        await channel.send(
-            f"🎶 Autoplay: {len(added)} lagu rekomendasi ditambahkan "
-            f"(dari **{seed_track.title}**)."
-        )
         return added
 
     @staticmethod
