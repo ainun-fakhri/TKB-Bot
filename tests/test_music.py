@@ -214,6 +214,36 @@ def test_music_player_queue_limit() -> None:
         player.add_to_queue(_track("penuh"))
 
 
+def test_insert_request_places_track_before_autoplay_tracks() -> None:
+    player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
+    first = Track(title="A")
+    autoplay = Track(title="X", source="autoplay")
+    player.queue.extend([first, autoplay])
+
+    position = player.insert_request(Track(title="B"))
+
+    assert [track.title for track in player.queue] == ["A", "B", "X"]
+    assert position == 2
+
+
+def test_insert_request_goes_to_front_when_queue_has_only_autoplay() -> None:
+    player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
+    player.queue.append(Track(title="X", source="autoplay"))
+
+    assert player.insert_request(Track(title="A")) == 1
+    assert [track.title for track in player.queue] == ["A", "X"]
+
+
+def test_insert_request_raises_when_queue_is_full() -> None:
+    player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
+    player.queue.extend(
+        Track(title=f"t{i}") for i in range(config.MUSIC_MAX_QUEUE)
+    )
+
+    with pytest.raises(ValueError):
+        player.insert_request(Track(title="baru"))
+
+
 def test_shuffle_queue_reorders_upcoming_tracks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -507,8 +537,8 @@ def test_ffmpeg_before_options_includes_user_agent() -> None:
 
 
 def test_music_config_values() -> None:
-    assert config.MUSIC_MAX_QUEUE == 50
-    assert config.MUSIC_MAX_TRACK_SECONDS == 600
+    assert config.MUSIC_MAX_QUEUE == 100
+    assert config.MUSIC_MAX_TRACK_SECONDS == 900
     assert config.MUSIC_IDLE_DISCONNECT_SECONDS == 300
     assert config.MUSIC_DEFAULT_VOLUME == 100
     assert config.MUSIC_PREFETCH_COUNT == 3
@@ -1643,7 +1673,7 @@ def test_play_next_skips_track_over_duration_limit_after_resolve(
         player.voice_client = FakeVoiceClient(channel)
         pending = Track(
             title="Panjang",
-            duration_seconds=700,
+            duration_seconds=1000,
             query=utils.MusicQuery(kind="search", value="x"),
         )
         good = _track("Bagus")
@@ -1817,6 +1847,31 @@ def test_play_assigns_requester_to_single_track(
     asyncio.run(run())
 
 
+def test_play_enqueues_request_before_autoplay_track(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        guild, channel, cog, player = _leave_setup()
+        ctx = FakeContext(guild, channel)
+        player.queue.append(Track(title="Rekomendasi", source="autoplay"))
+        player.current = Track(title="Sedang")
+
+        async def fake_resolve(query):
+            return _track("Diminta")
+
+        async def fake_play_next(p, c):
+            return None
+
+        monkeypatch.setattr(cog, "resolve_track", fake_resolve)
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog.play.callback(cog, ctx, query="lagu")
+
+        assert [track.title for track in player.queue] == ["Diminta", "Rekomendasi"]
+
+    asyncio.run(run())
+
+
 def test_nowplaying_shows_preparing_status() -> None:
     async def run() -> None:
         _, channel, ctx, cog, player = _voice_setup()
@@ -1958,7 +2013,7 @@ def test_fetch_youtube_playlist_uses_flat_entries_and_filters_duration(
         info = {
             "entries": [
                 {"id": "a", "title": "A", "duration": 100},
-                {"id": "b", "title": "B", "duration": 700},
+                {"id": "b", "title": "B", "duration": 1000},
                 {"id": "c", "title": "C", "duration": 0},
             ]
         }
@@ -2023,7 +2078,7 @@ def test_extract_spotify_playlist_advances_offset_by_returned_items(
         cog = Music(client=None)  # type: ignore[arg-type]
         long_page = {
             "items": [
-                _spotify_item(f"Panjang{index}", 700_000) for index in range(10)
+                _spotify_item(f"Panjang{index}", 1_000_000) for index in range(10)
             ],
             "next": "https://api.spotify.com/next",
         }
