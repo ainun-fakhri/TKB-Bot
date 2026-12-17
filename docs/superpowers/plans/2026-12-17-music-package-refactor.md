@@ -40,7 +40,7 @@
 | Task 5 — Pisahkan voice | ✅ Selesai |
 | Task 6 — Pisahkan playback | ✅ Selesai |
 | Task 7 — Pisahkan skip vote | ✅ Selesai |
-| Task 8 — Pisahkan antrean dan finalisasi cog | ⬜ Belum |
+| Task 8 — Pisahkan antrean dan finalisasi cog | ✅ Selesai |
 | Task 9 — Dokumentasi dan verifikasi akhir | ⬜ Belum |
 
 ---
@@ -163,10 +163,10 @@
 **Interfaces:**
 - Produces: `MusicQueueView` dan `QueueMixin` (`queue`, `nowplaying`, `shuffle`, `remove`, `volume`); `cog.py` tinggal `Music.__init__`, `cog_load`, `cog_unload`, `get_player`, `_require_same_voice`.
 
-- [ ] **Step 1:** Pindahkan `MusicQueueView` ke `queue.py`, tambahkan `QueueMixin`, hapus file view lama.
-- [ ] **Step 2:** Tambahkan `QueueMixin` ke basis `Music`; hapus definisi lama dari `cog.py`; pastikan `cog.py` bersih dan `__init__.py` lengkap.
-- [ ] **Step 3:** Verifikasi: compileall, `poetry run pytest`, cek daftar command + alias + cog load.
-- [ ] **Step 4:** Update roadmap, centang task, commit `refactor(music): pisahkan antrean dan rapikan cog`.
+- [x] **Step 1:** Pindahkan `MusicQueueView` ke `queue.py`, tambahkan `QueueMixin`, hapus file view lama.
+- [x] **Step 2:** Tambahkan `QueueMixin` ke basis `Music`; hapus definisi lama dari `cog.py`; pastikan `cog.py` bersih dan `__init__.py` lengkap.
+- [x] **Step 3:** Verifikasi: compileall, `poetry run pytest`, cek daftar command + alias + cog load.
+- [x] **Step 4:** Update roadmap, centang task, commit `refactor(music): pisahkan antrean dan rapikan cog`.
 
 ### Task 9: Dokumentasi dan verifikasi akhir
 

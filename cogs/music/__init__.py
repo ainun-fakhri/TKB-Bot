@@ -6,10 +6,10 @@ import discord
 from discord.ext import commands
 from yt_dlp import YoutubeDL
 
-from cogs._music_queue_view import MusicQueueView
 from cogs.music.autoplay import autoplay_candidates
 from cogs.music.cog import Music
 from cogs.music.models import MusicPlayer, Track
+from cogs.music.queue import MusicQueueView
 from cogs.music.skip_vote import SkipVoteView
 from cogs.music.tracks import (
     EMBED_COLOUR,
