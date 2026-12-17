@@ -37,6 +37,17 @@ utils.py                # helper murni tanpa I/O (ID galeri, formatter, helper h
 cogs/
   fun.py                # command hiburan dan API eksternal
   help.py               # daftar command per kategori + detail command
+  music/                # package cog musik (satu file per fitur)
+    __init__.py         # setup() dan re-export API publik
+    cog.py              # class Music, lifecycle client, get_player
+    models.py           # Track dan MusicPlayer per guild
+    tracks.py           # helper murni parsing track
+    extraction.py       # ekstraksi YouTube/Spotify/SoundCloud, resolve, prefetch
+    autoplay.py         # autoplay rekomendasi YouTube
+    voice.py            # koneksi/pemulihan voice, listener, join/leave
+    playback.py         # loop pemutaran, playlist, play/pause/resume/stop
+    skip_vote.py        # SkipVoteView, vote skip, skip, forceskip
+    queue.py            # MusicQueueView, antrean, nowplaying, shuffle, volume, remove
   nsfw.py               # command NSFW, hanya untuk channel bertanda NSFW
   productive.py         # command akademik (hanya nrp yang aktif)
   sholat.py             # jadwal sholat + dropdown provinsi/kota
@@ -49,6 +60,7 @@ tests/
   test_utils.py         # test pytest untuk helper murni dan konfigurasi
   test_help.py          # test helper command help dan pemetaan kategori
   test_music.py         # test klasifikasi input, metadata Spotify, antrean, track lazy
+  test_music_package.py # test loader package cog dan registrasi command musik
 .env.example            # template environment
 .gitignore              # .env dan file lokal tidak boleh masuk Git
 README.md               # dokumentasi untuk manusia
@@ -289,7 +301,7 @@ Aturan:
 
 | Item | Detail |
 |---|---|
-| Fitur musik | `cogs/music.py` dengan `>play <judul/link YouTube/link Spotify>`, antrean, kontrol (pause/skip/volume). Urutan sumber: YouTube → Spotify (metadata) → SoundCloud. Voice extra + `yt-dlp`. |
+| Fitur musik | package `cogs/music/` dengan `>play <judul/link YouTube/link Spotify>`, antrean, kontrol (pause/skip/volume). Urutan sumber: YouTube → Spotify (metadata) → SoundCloud. Voice extra + `yt-dlp`. |
 | Putuskan `productive.py` | Aktifkan kembali dengan data valid atau hapus dari repo. |
 | Ganti `pytz` | Gunakan `zoneinfo.ZoneInfo("Asia/Jakarta")`, lalu hapus dependency `pytz`. |
 | Modul konfigurasi | Pusatkan prefix, timezone, path data lokasi sholat, URL API, dan cooldown. |
@@ -400,6 +412,15 @@ Test coverage di test_music.py untuk klasifikasi playlist URL, ekstraksi, dan ed
   memakai `AudioSource` palsu sehingga tidak butuh `ffmpeg` dan tidak membuka
   jaringan.
 
+**Update 2026-12-17 (refactor package `cogs/music/`)**: `cogs/music.py` dipecah
+menjadi package `cogs/music/` dengan satu file per fitur (`models.py`, `tracks.py`,
+`extraction.py`, `autoplay.py`, `voice.py`, `playback.py`, `skip_vote.py`, `queue.py`,
+`cog.py`, `__init__.py`). Class `Music` dirakit dari mixin per fitur; view antrean
+dan vote skip dipindah ke `queue.py` dan `skip_vote.py`. Loader `main.py` kini
+memuat package cog ber-`__init__.py` selain file `.py`. Perilaku, alias, dan
+kategori `>help` tidak berubah; `from cogs.music import ...` tetap kompatibel.
+Test regresi loader package dan registrasi command ada di `tests/test_music_package.py`.
+
 **Update 2026-12-16 (autoplay rekomendasi YouTube)**:
 - Command baru `>autoplay` (`>ap`): toggle tanpa argumen, atau `on`/`off`/`status`.
   Hanya bisa dinyalakan saat bot di voice dan pengguna di channel yang sama; `off`
@@ -458,7 +479,7 @@ Playlist handling:
 | Config | `MUSIC_MAX_QUEUE=100`, `MUSIC_MAX_TRACK_SECONDS=900`, `MUSIC_IDLE_DISCONNECT_SECONDS=300`, `MUSIC_EMPTY_CHANNEL_DISCONNECT_SECONDS=180`, `MUSIC_EXTRACT_TIMEOUT_SECONDS=60`, `MUSIC_DEFAULT_VOLUME=100`, `MUSIC_PREFETCH_COUNT=3`, `MUSIC_PLAYLIST_LIST_TIMEOUT_SECONDS=20`, `MUSIC_AUTOPLAY_BATCH=2`, `MUSIC_AUTOPLAY_MIX_LIMIT=25`, `MUSIC_AUTOPLAY_HISTORY_LIMIT=200`, endpoint Spotify |
 | Dependensi | `discord.py[voice]` (PyNaCl, davey), `yt-dlp >= 2026.12.6` |
 | Prasyarat host | `ffmpeg` |
-| Cog | `cogs/music.py` dengan class `Music` dan `MusicPlayer` per guild |
+| Cog | package `cogs/music/` dengan class `Music` di `cog.py` dan `MusicPlayer` per guild di `models.py` |
 | Akses | semua member yang di voice channel yang sama |
 | Perilaku skip | `>skip`: pemutar lagu langsung skip; non-pemutar vote lewat tombol (mayoritas ketat anggota manusia di voice). Bila pemutar tidak berada di voice channel atau `requester_id` tidak diketahui, skip langsung berlaku. `>forceskip` (`>fs`) untuk admin/owner, tanpa vote dan tanpa harus di voice. |
 | Test | klasifikasi input, urutan fallback, parsing oEmbed/Web API, antrean, durasi, tautan lagu (`display_url`/`track_from_entry`), track lazy (`track_from_flat_entry`/`track_from_spotify_metadata`), resolve/prefetch, stop/disconnect saat menyiapkan, pagination Spotify, leave, idle/empty disconnect, skip vote, forceskip, lifecycle vote, autoplay (helper ID YouTube, insert request, state/reset, kandidat, seed/mix, refill, command) |

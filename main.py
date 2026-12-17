@@ -60,14 +60,20 @@ async def load() -> None:
         log.error("Folder cogs tidak ditemukan: %s", cogs_dir)
         return
 
-    for path in sorted(cogs_dir.glob("*.py")):
+    for path in sorted(cogs_dir.iterdir()):
         if path.name.startswith("_"):
             continue
+        if path.is_file() and path.suffix == ".py":
+            name = path.stem
+        elif path.is_dir() and (path / "__init__.py").is_file():
+            name = path.name
+        else:
+            continue
         try:
-            await client.load_extension(f"cogs.{path.stem}")
-            log.info("Loaded cog: %s", path.stem)
+            await client.load_extension(f"cogs.{name}")
+            log.info("Loaded cog: %s", name)
         except Exception:
-            log.exception("Failed to load cog: %s", path.stem)
+            log.exception("Failed to load cog: %s", name)
 
 
 async def main() -> None:

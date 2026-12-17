@@ -24,7 +24,7 @@ def test_skip_vote_timeout_is_two_minutes() -> None:
 import asyncio
 from types import SimpleNamespace
 
-from cogs._skip_vote_view import SkipVoteView
+from cogs.music.skip_vote import SkipVoteView
 from cogs.music import MusicPlayer, Track
 
 
