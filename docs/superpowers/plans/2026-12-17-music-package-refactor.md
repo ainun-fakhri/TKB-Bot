@@ -36,7 +36,7 @@
 | Task 1 — Bootstrap package dan loader | ✅ Selesai |
 | Task 2 — Pisahkan model, track, konstanta | ✅ Selesai |
 | Task 3 — Pisahkan ekstraksi | ✅ Selesai |
-| Task 4 — Pisahkan autoplay | ⬜ Belum |
+| Task 4 — Pisahkan autoplay | ✅ Selesai |
 | Task 5 — Pisahkan voice | ⬜ Belum |
 | Task 6 — Pisahkan playback | ⬜ Belum |
 | Task 7 — Pisahkan skip vote | ⬜ Belum |
@@ -104,10 +104,10 @@
 **Interfaces:**
 - Produces: `AutoplayMixin` berisi `find_autoplay_seed`, `fetch_autoplay_mix`, `autoplay_refill`, command `autoplay`; `autoplay_candidates` tetap diimpor dari `cogs.music`.
 
-- [ ] **Step 1:** Buat `autoplay.py`; pindahkan `autoplay_candidates` dan method/command autoplay.
-- [ ] **Step 2:** Tambahkan `AutoplayMixin` ke basis `Music`; hapus definisi lama; re-export `autoplay_candidates`.
-- [ ] **Step 3:** Verifikasi: compileall, `poetry run pytest`.
-- [ ] **Step 4:** Update roadmap, centang task, commit `refactor(music): pisahkan autoplay`.
+- [x] **Step 1:** Buat `autoplay.py`; pindahkan `autoplay_candidates` dan method/command autoplay.
+- [x] **Step 2:** Tambahkan `AutoplayMixin` ke basis `Music`; hapus definisi lama; re-export `autoplay_candidates`.
+- [x] **Step 3:** Verifikasi: compileall, `poetry run pytest`.
+- [x] **Step 4:** Update roadmap, centang task, commit `refactor(music): pisahkan autoplay`.
 
 ### Task 5: Pisahkan voice
 

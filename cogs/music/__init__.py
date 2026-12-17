@@ -8,7 +8,8 @@ from yt_dlp import YoutubeDL
 
 from cogs._music_queue_view import MusicQueueView
 from cogs._skip_vote_view import SkipVoteView
-from cogs.music.cog import Music, autoplay_candidates
+from cogs.music.autoplay import autoplay_candidates
+from cogs.music.cog import Music
 from cogs.music.models import MusicPlayer, Track
 from cogs.music.tracks import (
     EMBED_COLOUR,
