@@ -37,7 +37,7 @@
 | Task 2 — Pisahkan model, track, konstanta | ✅ Selesai |
 | Task 3 — Pisahkan ekstraksi | ✅ Selesai |
 | Task 4 — Pisahkan autoplay | ✅ Selesai |
-| Task 5 — Pisahkan voice | ⬜ Belum |
+| Task 5 — Pisahkan voice | ✅ Selesai |
 | Task 6 — Pisahkan playback | ⬜ Belum |
 | Task 7 — Pisahkan skip vote | ⬜ Belum |
 | Task 8 — Pisahkan antrean dan finalisasi cog | ⬜ Belum |
@@ -119,10 +119,10 @@
 - Produces: `VoiceMixin` berisi `ffmpeg_before_options`, `_voice_state_name`, `_force_disconnect`, `_acquire_voice`, `_ensure_voice_client`, `ensure_voice`, `_has_human_members`, `_notify`, listener `on_voice_state_update`, `_handle_member_voice_update`, `_recover_voice`, command `join`, `leave`.
 - Consumes: `models.has_human_members`.
 
-- [ ] **Step 1:** Buat `voice.py`; pindahkan method voice/listener dan command `join`/`leave`.
-- [ ] **Step 2:** Tambahkan `VoiceMixin` ke basis `Music`; hapus definisi lama; `_has_human_members` mendelegasikan ke `has_human_members`.
-- [ ] **Step 3:** Verifikasi: compileall, `poetry run pytest`.
-- [ ] **Step 4:** Update roadmap, centang task, commit `refactor(music): pisahkan voice`.
+- [x] **Step 1:** Buat `voice.py`; pindahkan method voice/listener dan command `join`/`leave`.
+- [x] **Step 2:** Tambahkan `VoiceMixin` ke basis `Music`; hapus definisi lama; `_has_human_members` mendelegasikan ke `has_human_members`.
+- [x] **Step 3:** Verifikasi: compileall, `poetry run pytest`.
+- [x] **Step 4:** Update roadmap, centang task, commit `refactor(music): pisahkan voice`.
 
 ### Task 6: Pisahkan playback
 
