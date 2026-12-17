@@ -35,7 +35,7 @@
 |---|---|
 | Task 1 — Bootstrap package dan loader | ✅ Selesai |
 | Task 2 — Pisahkan model, track, konstanta | ✅ Selesai |
-| Task 3 — Pisahkan ekstraksi | ⬜ Belum |
+| Task 3 — Pisahkan ekstraksi | ✅ Selesai |
 | Task 4 — Pisahkan autoplay | ⬜ Belum |
 | Task 5 — Pisahkan voice | ⬜ Belum |
 | Task 6 — Pisahkan playback | ⬜ Belum |
@@ -90,10 +90,10 @@
 - Produces: `ExtractionMixin` berisi `ydl_js_runtimes`, `_extract`, `extract_youtube`, `fetch_youtube_playlist`, `extract_soundcloud`, `extract_spotify_playlist`, `spotify_credentials`, `_get_spotify_token`, `_fetch_spotify_oembed`, `fetch_spotify_metadata`, `resolve_track`, `_resolve_stream_for`, `resolve_pending`, `schedule_prefetch`, `_prefetch_worker`.
 - Consumes: `models.py`, `tracks.py`.
 
-- [ ] **Step 1:** Buat `extraction.py` dengan `ExtractionMixin`; pindahkan method ekstraksi dan import yang dibutuhkan (`YoutubeDL` di level modul).
-- [ ] **Step 2:** Tambahkan `ExtractionMixin` ke basis `Music`; hapus method lama dari `cog.py`.
-- [ ] **Step 3:** Verifikasi: compileall, `poetry run pytest` (termasuk monkeypatch `cogs.music.YoutubeDL.extract_info`).
-- [ ] **Step 4:** Update roadmap, centang task, commit `refactor(music): pisahkan ekstraksi ke mixin`.
+- [x] **Step 1:** Buat `extraction.py` dengan `ExtractionMixin`; pindahkan method ekstraksi dan import yang dibutuhkan (`YoutubeDL` di level modul).
+- [x] **Step 2:** Tambahkan `ExtractionMixin` ke basis `Music`; hapus method lama dari `cog.py`.
+- [x] **Step 3:** Verifikasi: compileall, `poetry run pytest` (termasuk monkeypatch `cogs.music.YoutubeDL.extract_info`).
+- [x] **Step 4:** Update roadmap, centang task, commit `refactor(music): pisahkan ekstraksi ke mixin`.
 
 ### Task 4: Pisahkan autoplay
 
