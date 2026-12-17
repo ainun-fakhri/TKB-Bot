@@ -273,12 +273,12 @@ class VoiceMixin:
             and player.preparing is None
         ):
             player.reset_autoplay()
-            await self._notify(target, "\u26a0️ Koneksi voice terputus.")
+            await self._notify(target, "\u26a0\ufe0f Koneksi voice terputus.")
             return
 
         await self._notify(
             target,
-            "\u26a0️ Koneksi voice terputus. Mencoba memulihkan...",
+            "\u26a0\ufe0f Koneksi voice terputus. Mencoba memulihkan...",
         )
         player.cancel_reconnect()
         player.reconnect_task = asyncio.create_task(

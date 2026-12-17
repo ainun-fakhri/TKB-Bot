@@ -268,6 +268,16 @@ class MusicPlayer:
                     config.MUSIC_IDLE_DISCONNECT_SECONDS,
                 )
                 self.idle_task = None
+                if self.last_text_channel is not None:
+                    try:
+                        await self.last_text_channel.send(
+                            "\u23f0 Bot keluar dari voice channel karena tidak ada aktivitas."
+                        )
+                    except Exception:
+                        log.exception(
+                            "Gagal mengirim notifikasi idle disconnect di guild %d",
+                            self.guild_id,
+                        )
                 await self.disconnect()
         except asyncio.CancelledError:
             pass

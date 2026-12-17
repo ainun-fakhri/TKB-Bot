@@ -248,7 +248,7 @@ class AutoplayMixin:
 
         if choice == "off" or (not choice and player.autoplay):
             player.autoplay = False
-            await ctx.send("⏹️ Autoplay **nonaktif**.")
+            await ctx.send("\u23f9\ufe0f Autoplay **nonaktif**.")
             return
 
         if choice not in ("", "on"):

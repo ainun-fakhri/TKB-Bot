@@ -154,8 +154,8 @@ class Sholat(commands.Cog):
         )
         prayers = (
             ("\U0001f304", "Subuh", schedule.subuh),
-            ("\u2600️", "Dzuhur", schedule.dzuhur),
-            ("\U0001f324️", "Ashar", schedule.ashar),
+            ("\u2600\ufe0f", "Dzuhur", schedule.dzuhur),
+            ("\U0001f324\ufe0f", "Ashar", schedule.ashar),
             ("\U0001f307", "Maghrib", schedule.maghrib),
             ("\U0001f319", "Isya", schedule.isya),
         )

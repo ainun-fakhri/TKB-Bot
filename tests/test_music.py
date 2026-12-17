@@ -1632,6 +1632,7 @@ def test_idle_disconnect_countdown_disconnects_after_timeout(
     async def run() -> None:
         guild, channel, cog, player = _leave_setup()
         player.is_playing = False
+        player.last_text_channel = FakeTextChannel()
         monkeypatch.setattr(
             config, "MUSIC_IDLE_DISCONNECT_SECONDS", 0.0
         )
@@ -1642,6 +1643,9 @@ def test_idle_disconnect_countdown_disconnects_after_timeout(
 
         assert player.voice_client is None
         assert guild.voice_client is None
+        assert player.last_text_channel.messages == [
+            "\u23f0 Bot keluar dari voice channel karena tidak ada aktivitas."
+        ]
 
     asyncio.run(run())
 

@@ -85,7 +85,7 @@ class SkipVoteView(discord.ui.View):
 
     def build_embed(self, note: str = "") -> discord.Embed:
         embed = discord.Embed(
-            title="⏭️ Vote Skip",
+            title="\u23ed\ufe0f Vote Skip",
             description=f"[{self.track.title}]({self.track.display_url})",
             colour=EMBED_COLOUR,
         )
@@ -124,7 +124,7 @@ class SkipVoteView(discord.ui.View):
     async def on_timeout(self) -> None:
         await self.close("⏰ Vote kedaluwarsa.")
 
-    @discord.ui.button(label="⏭️ Vote Skip", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="\u23ed\ufe0f Vote Skip", style=discord.ButtonStyle.secondary)
     async def vote_button(
         self,
         interaction: discord.Interaction,
@@ -190,7 +190,7 @@ class SkipVoteMixin:
             player.is_playing = False
             player.is_paused = False
             if announce:
-                await channel.send("⏭️ Lagu dilewati.")
+                await channel.send("\u23ed\ufe0f Lagu dilewati.")
             return
 
         player.next_playback_token()
@@ -200,7 +200,7 @@ class SkipVoteMixin:
         player.is_playing = False
         player.is_paused = False
         if announce:
-            await channel.send("⏭️ Lagu dilewati.")
+            await channel.send("\u23ed\ufe0f Lagu dilewati.")
         await self.play_next(player, channel)
 
     async def _submit_skip_vote(

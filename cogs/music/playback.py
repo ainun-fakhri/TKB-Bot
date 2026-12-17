@@ -105,7 +105,7 @@ class PlaybackMixin:
                         utils.youtube_video_id(track.webpage_url)
                     )
                     await channel.send(
-                        f"\u26a0️ Lewati **{track.title}**: tidak tersedia."
+                        f"\u26a0\ufe0f Lewati **{track.title}**: tidak tersedia."
                     )
                     continue
                 track = resolved
@@ -121,7 +121,7 @@ class PlaybackMixin:
                     utils.youtube_video_id(track.webpage_url)
                 )
                 await channel.send(
-                    "\u26a0️ Lewati "
+                    "\u26a0\ufe0f Lewati "
                     f"**{track.title}**: terlalu panjang "
                     f"(max {utils.format_duration(config.MUSIC_MAX_TRACK_SECONDS)})."
                 )
@@ -191,7 +191,7 @@ class PlaybackMixin:
                                 token,
                                 channel,
                                 notice=(
-                                    f"\u26a0️ Lewati **{track.title}**: "
+                                    f"\u26a0\ufe0f Lewati **{track.title}**: "
                                     "gagal memutar stream."
                                 ),
                             )
@@ -223,7 +223,7 @@ class PlaybackMixin:
                 )
                 if not track.stream_retried:
                     embed = discord.Embed(
-                        title="▶️ Sekarang diputar",
+                        title="▶\ufe0f Sekarang diputar",
                         description=f"[{track.title}]({track.display_url})",
                         colour=EMBED_COLOUR,
                     )
@@ -604,7 +604,7 @@ class PlaybackMixin:
             return
         player.voice_client.pause()
         player.is_paused = True
-        await ctx.send("⏸️ Lagu dijeda.")
+        await ctx.send("⏸\ufe0f Lagu dijeda.")
 
     @commands.command(help="Lanjutkan lagu yang dijeda")
     async def resume(self, ctx: commands.Context) -> None:
@@ -615,7 +615,7 @@ class PlaybackMixin:
             return
         player.voice_client.resume()
         player.is_paused = False
-        await ctx.send("▶️ Lagu dilanjutkan.")
+        await ctx.send("▶\ufe0f Lagu dilanjutkan.")
 
     @commands.command(help="Hentikan musik dan hapus antrean")
     async def stop(self, ctx: commands.Context) -> None:
@@ -641,5 +641,5 @@ class PlaybackMixin:
         player.current = None
         player.is_playing = False
         player.is_paused = False
-        await ctx.send("⏹️ Musik dihentikan dan antrean dihapus.")
+        await ctx.send("\u23f9\ufe0f Musik dihentikan dan antrean dihapus.")
         player.schedule_idle_disconnect()

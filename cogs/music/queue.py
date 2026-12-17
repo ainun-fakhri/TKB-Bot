@@ -97,7 +97,7 @@ class MusicQueueView(discord.ui.View):
         self.page = 0
         await self._show(interaction)
     
-    @discord.ui.button(label="◀️", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="◀\ufe0f", style=discord.ButtonStyle.secondary)
     async def previous(
         self,
         interaction: discord.Interaction,
@@ -106,7 +106,7 @@ class MusicQueueView(discord.ui.View):
         self.page = max(0, self.page - 1)
         await self._show(interaction)
     
-    @discord.ui.button(label="▶️", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="▶\ufe0f", style=discord.ButtonStyle.secondary)
     async def next(
         self,
         interaction: discord.Interaction,
@@ -154,7 +154,7 @@ class QueueMixin:
             await ctx.send("\u274c Tidak ada lagu yang diputar.")
             return
         embed = discord.Embed(
-            title="▶️ Sekarang diputar",
+            title="▶\ufe0f Sekarang diputar",
             description=f"[{player.current.title}]({player.current.display_url})",
             colour=EMBED_COLOUR,
         )
@@ -162,9 +162,9 @@ class QueueMixin:
         if player.preparing is not None:
             status = "⏳ Menyiapkan"
         elif player.is_paused:
-            status = "⏸️ Dijeda"
+            status = "⏸\ufe0f Dijeda"
         else:
-            status = "▶️ Diputar"
+            status = "▶\ufe0f Diputar"
         embed.add_field(name="Status", value=status, inline=True)
         embed.add_field(
             name="Autoplay",

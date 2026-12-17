@@ -147,7 +147,7 @@ class HelpCategoryView(discord.ui.View):
         self.previous.disabled = self.page <= 0
         self.next.disabled = self.page >= len(self.pages) - 1
     
-    @discord.ui.button(label="◀️ Sebelumnya", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="◀\ufe0f Sebelumnya", style=discord.ButtonStyle.secondary)
     async def previous(
         self,
         interaction: discord.Interaction,
@@ -156,7 +156,7 @@ class HelpCategoryView(discord.ui.View):
         self.page = max(0, self.page - 1)
         await self._show(interaction)
     
-    @discord.ui.button(label="Berikutnya ▶️", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="Berikutnya ▶\ufe0f", style=discord.ButtonStyle.secondary)
     async def next(
         self,
         interaction: discord.Interaction,

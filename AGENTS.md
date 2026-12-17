@@ -361,7 +361,7 @@ Test coverage di test_music.py untuk klasifikasi playlist URL, ekstraksi, dan ed
 - `>leave` hanya bisa dipakai pengguna yang berada di voice channel yang sama dengan bot.
 - Bot disconnect otomatis 3 menit setelah voice channel hanya berisi bot.
 - Idle disconnect 5 menit kini dijadwalkan juga setelah `>join` atau `>play` yang
-  gagal memutar lagu, sehingga bot tidak tertinggal selamanya di voice channel.
+  gagal memutar lagu, mengirim notifikasi ke channel teks terakhir, sehingga bot tidak tertinggal selamanya di voice channel.
 - Test regresi baru di `tests/test_music.py` untuk leave, channel kosong, dan idle disconnect.
 
 **Update 2026-12-14 (tautan lagu di embed)**:

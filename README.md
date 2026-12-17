@@ -252,7 +252,7 @@ dengan pesan.
 | Timeout daftar playlist | 20 detik |
 | Durasi maksimum | 15 menit (durasi tidak diketahui tetap dicoba) |
 | Volume default | 100 |
-| Idle disconnect | 5 menit setelah antrean habis |
+| Idle disconnect | 5 menit setelah antrean habis; bot mengirim notifikasi ke channel teks terakhir sebelum keluar |
 | Empty channel disconnect | 3 menit setelah tidak ada pengguna selain bot |
 | Pemutar | satu `MusicPlayer` per guild |
 
