@@ -1,6 +1,6 @@
 # TKB Bot
 
-Bot Discord untuk kelas TKB. Dibuat dengan [discord.py](https://github.com/Rapptz/discord.py) dan dikelola dengan [Poetry](https://python-poetry.org/).
+Bot Discord untuk kelas TKB. Dibuat dengan [discord.py](https://github.com/Rapptz/discord.py). Poetry dipakai untuk development; deployment Python non-Docker memakai `requirements.txt`.
 
 ## Command
 
@@ -44,7 +44,8 @@ Emoji/emoticon di source code ditulis sebagai escape Unicode ASCII, misalnya `\\
 ## Prasyarat
 
 - Python **3.11+** (sudah diuji dengan Python 3.14)
-- [Poetry](https://python-poetry.org/docs/#installation)
+- [Poetry](https://python-poetry.org/docs/#installation) untuk development lokal
+- `requirements.txt` untuk deployment Python tanpa Docker
 - **ffmpeg** (untuk musik): `sudo apt-get install ffmpeg` (Linux/WSL) atau `brew install ffmpeg` (macOS). Pastikan tersedia di `PATH`.
 - Spotify API credential (opsional; tanpa credential metadata memakai oEmbed).
 
@@ -89,6 +90,29 @@ poetry install
 ```bash
 poetry run python main.py
 ```
+
+## Bot-Hosting
+
+Bot-Hosting memakai runtime Python dan memasang dependency dari `requirements.txt`.
+Gunakan Archive bila GitHub menampilkan `fatal: mismatched algorithms: client sha1; server sha256`.
+
+1. Buat **New deployment → Application → Archive**.
+2. Upload archive project yang berisi `main.py` dan `requirements.txt` di root.
+3. Pilih **Python**, versi **3.11** atau lebih baru, isi nama deployment, lalu klik **Launch deployment**.
+4. Buka **Startup** dan isi **Entry file** `main.py`; biarkan **Start command** `Default`.
+5. Buka **Environment**, tambah `TOKEN` sebagai **Secret**. Tambah `SPOTIFY_CLIENT_ID` dan `SPOTIFY_CLIENT_SECRET` bila diperlukan.
+6. Aktifkan **Message Content Intent** di Discord Developer Portal.
+7. Klik **Start** atau **Restart**, lalu periksa **Console**.
+
+Jangan upload `.env`, token, cache, atau folder `.git`. Bot musik juga membutuhkan `ffmpeg`; pastikan runtime Bot-Hosting menyediakannya sebelum memakai command musik.
+
+Contoh archive tanpa secret:
+
+```bash
+tar --exclude='.env' --exclude='.git' --exclude='__pycache__' --exclude='.pytest_cache' --exclude='*.pyc' -czf tkb-bot.tar.gz .
+```
+
+Jika memakai GitHub, pilih **Application → GitHub**, gunakan repository `https://github.com/ainun-fakhri/TKB-Bot` dan branch `main`. Aktifkan **Pull automatically at every restart** bila ingin restart mengambil commit terbaru.
 
 ## Docker
 
@@ -152,8 +176,9 @@ tests/
 Dockerfile         # multi-stage image runtime
 .dockerignore      # file yang dikecualikan dari build context
 docker-compose.yml # deploy lokal dengan Docker Compose
-pyproject.toml     # dependency Poetry
+pyproject.toml     # metadata dan dependency Poetry
 poetry.lock        # lockfile Poetry
+requirements.txt   # dependency untuk deployment Python non-Docker
 ```
 
 ## Data lokasi sholat

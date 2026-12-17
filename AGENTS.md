@@ -12,7 +12,7 @@ di homeserver, tanpa konfigurasi Replit lagi.
 - Entry point: `main.py`
 - Arsitektur: Discord bot berbasis cog (`discord.ext.commands.Cog`)
 - Runtime: Python 3.11+ (sudah diuji dengan Python 3.14)
-- Dependency manager: Poetry
+- Dependency manager: Poetry lokal; `requirements.txt` untuk deployment Python non-Docker
 - HTTP client: `aiohttp` (async), bukan `requests`
 - Environment: `.env` dimuat otomatis dengan `python-dotenv`
 
@@ -67,8 +67,9 @@ tests/
 .env.example            # template environment
 .gitignore              # .env dan file lokal tidak boleh masuk Git
 README.md               # dokumentasi untuk manusia
-poetry.lock             # lockfile dependency
+poetry.lock             # lockfile dependency Poetry
 pyproject.toml          # metadata dan dependency Poetry
+requirements.txt        # dependency deployment Python non-Docker
 docs/superpowers/       # design dan plan perubahan berbasis skill
 ```
 
@@ -80,6 +81,8 @@ poetry install --no-root
 cp .env.example .env
 chmod 600 .env
 ```
+
+Deployment Python non-Docker memakai `requirements.txt` dari root project. Bot-Hosting memakai runtime Python, entry file `main.py`, dan environment variable `TOKEN` sebagai secret; `.env` tidak perlu di-upload.
 
 Pastikan `poetry` tersedia di `PATH`. Jika belum, install sesuai dokumentasi resmi
 Poetry terlebih dahulu.
