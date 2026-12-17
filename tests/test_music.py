@@ -26,6 +26,7 @@ class _FakePCMAudio(discord.AudioSource):
 
     def __init__(self, source, **kwargs) -> None:
         self.source = source
+        self.stderr = kwargs.get("stderr")
 
     def read(self) -> bytes:
         return b""
@@ -701,6 +702,8 @@ class FakeVoiceClient:
         self.playing = False
         self.paused = False
         self.play_calls = 0
+        self.after = None
+        self.sources: list[object] = []
         self.wait_result = True
         self._connection = _FakeConnection(state)
 
@@ -750,6 +753,8 @@ class FakeVoiceClient:
     def play(self, source, *, after=None) -> None:
         self.play_calls += 1
         self.playing = True
+        self.after = after
+        self.sources.append(source)
 
 
 class FakeVoiceChannel:
@@ -859,6 +864,16 @@ class FakeContext:
 
 def _member(member_id: int, *, bot: bool = False) -> SimpleNamespace:
     return SimpleNamespace(id=member_id, bot=bot)
+
+
+async def _wait_for(predicate, timeout: float = 1.0) -> None:
+    """Tunggu sampai `predicate` True atau gagal karena timeout."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while not predicate():
+        if loop.time() >= deadline:
+            raise AssertionError("Kondisi test tidak terpenuhi sebelum timeout")
+        await asyncio.sleep(0.005)
 
 
 def _voice_setup(
@@ -1955,6 +1970,197 @@ def test_play_next_skips_failed_track_and_plays_next() -> None:
         assert voice.playing is True
         assert player.current is good
         assert any("Lewati" in str(message) for message in text.messages)
+
+    asyncio.run(run())
+
+
+def test_playback_failure_retries_same_track_with_fresh_stream(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, channel, _, _, _ = _voice_setup()
+        loop = asyncio.get_running_loop()
+        cog = Music(client=SimpleNamespace(loop=loop))  # type: ignore[arg-type]
+        player = MusicPlayer(guild_id=1, cog=cog)
+        voice = FakeVoiceClient(channel)
+        player.voice_client = voice
+        broken = _track("Rusak")
+        broken.url = "https://old.example/stream"
+        following = _track("Berikutnya")
+        player.queue.extend([broken, following])
+        text = FakeTextChannel()
+
+        async def fake_resolve_track(query):
+            fresh = _track("Rusak")
+            fresh.url = "https://fresh.example/stream"
+            return fresh
+
+        monkeypatch.setattr(cog, "resolve_track", fake_resolve_track)
+
+        await cog.play_next(player, text)
+        assert voice.play_calls == 1
+        assert player.current is broken
+
+        voice.playing = False
+        voice.after(discord.FFmpegProcessError("FFmpeg exited with code 8"))
+        await _wait_for(lambda: voice.play_calls == 2)
+
+        assert broken.url == "https://fresh.example/stream"
+        assert player.current is broken
+        assert player.queue == [following]
+
+    asyncio.run(run())
+
+
+def test_playback_retry_does_not_resend_now_playing_embed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, channel, _, _, _ = _voice_setup()
+        loop = asyncio.get_running_loop()
+        cog = Music(client=SimpleNamespace(loop=loop))  # type: ignore[arg-type]
+        player = MusicPlayer(guild_id=1, cog=cog)
+        voice = FakeVoiceClient(channel)
+        player.voice_client = voice
+        broken = _track("Rusak")
+        player.queue.append(broken)
+        text = FakeTextChannel()
+
+        async def fake_resolve_track(query):
+            fresh = _track("Rusak")
+            fresh.url = "https://fresh.example/stream"
+            return fresh
+
+        monkeypatch.setattr(cog, "resolve_track", fake_resolve_track)
+
+        await cog.play_next(player, text)
+        assert len(text.messages) == 1
+
+        voice.playing = False
+        voice.after(discord.FFmpegProcessError("FFmpeg exited with code 8"))
+        await _wait_for(lambda: voice.play_calls == 2)
+
+        assert len(text.messages) == 1
+
+    asyncio.run(run())
+
+
+def test_playback_failure_after_retry_skips_with_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, channel, _, _, _ = _voice_setup()
+        loop = asyncio.get_running_loop()
+        cog = Music(client=SimpleNamespace(loop=loop))  # type: ignore[arg-type]
+        player = MusicPlayer(guild_id=1, cog=cog)
+        voice = FakeVoiceClient(channel)
+        player.voice_client = voice
+        broken = _track("Rusak")
+        following = _track("Berikutnya")
+        player.queue.extend([broken, following])
+        text = FakeTextChannel()
+
+        async def fake_resolve_track(query):
+            fresh = _track("Rusak")
+            fresh.url = "https://fresh.example/stream"
+            return fresh
+
+        monkeypatch.setattr(cog, "resolve_track", fake_resolve_track)
+
+        await cog.play_next(player, text)
+        voice.playing = False
+        voice.after(discord.FFmpegProcessError("FFmpeg exited with code 8"))
+        await _wait_for(lambda: voice.play_calls == 2)
+
+        voice.playing = False
+        voice.after(discord.FFmpegProcessError("FFmpeg exited with code 8"))
+        await _wait_for(lambda: player.current is following)
+
+        assert voice.play_calls == 3
+        assert any(
+            "Rusak" in str(message) and "Lewati" in str(message)
+            for message in text.messages
+        )
+
+    asyncio.run(run())
+
+
+def test_playback_stderr_detects_failure_when_error_is_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, channel, _, _, _ = _voice_setup()
+        loop = asyncio.get_running_loop()
+        cog = Music(client=SimpleNamespace(loop=loop))  # type: ignore[arg-type]
+        player = MusicPlayer(guild_id=1, cog=cog)
+        voice = FakeVoiceClient(channel)
+        player.voice_client = voice
+        broken = _track("Rusak")
+        player.queue.append(broken)
+        text = FakeTextChannel()
+
+        async def fake_resolve_track(query):
+            fresh = _track("Rusak")
+            fresh.url = "https://fresh.example/stream"
+            return fresh
+
+        monkeypatch.setattr(cog, "resolve_track", fake_resolve_track)
+
+        await cog.play_next(player, text)
+        source = voice.sources[-1].original
+        source.stderr.write(
+            b"[https @ 0x1] HTTP error 403 Forbidden\n"
+            b"Error opening input: Server returned 403 Forbidden\n"
+        )
+
+        voice.playing = False
+        voice.after(None)
+        await _wait_for(lambda: voice.play_calls == 2)
+
+        assert broken.url == "https://fresh.example/stream"
+
+    asyncio.run(run())
+
+
+def test_playback_normal_finish_moves_to_next_without_retry() -> None:
+    async def run() -> None:
+        _, channel, _, _, _ = _voice_setup()
+        loop = asyncio.get_running_loop()
+        cog = Music(client=SimpleNamespace(loop=loop))  # type: ignore[arg-type]
+        player = MusicPlayer(guild_id=1, cog=cog)
+        voice = FakeVoiceClient(channel)
+        player.voice_client = voice
+        first = _track("Pertama")
+        second = _track("Kedua")
+        player.queue.extend([first, second])
+
+        await cog.play_next(player, FakeTextChannel())
+        voice.playing = False
+        voice.after(None)
+        await _wait_for(lambda: player.current is second)
+
+        assert voice.play_calls == 2
+
+    asyncio.run(run())
+
+
+def test_playback_failure_ignored_when_token_changed() -> None:
+    async def run() -> None:
+        _, channel, _, _, _ = _voice_setup()
+        loop = asyncio.get_running_loop()
+        cog = Music(client=SimpleNamespace(loop=loop))  # type: ignore[arg-type]
+        player = MusicPlayer(guild_id=1, cog=cog)
+        voice = FakeVoiceClient(channel)
+        player.voice_client = voice
+        player.queue.append(_track("Rusak"))
+
+        await cog.play_next(player, FakeTextChannel())
+        player.next_playback_token()
+        voice.playing = False
+        voice.after(discord.FFmpegProcessError("FFmpeg exited with code 8"))
+        await asyncio.sleep(0.02)
+
+        assert voice.play_calls == 1
 
     asyncio.run(run())
 

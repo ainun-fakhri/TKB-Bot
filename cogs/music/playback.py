@@ -159,22 +159,48 @@ class PlaybackMixin:
                 player.is_paused = False
 
                 def after_play(error: Optional[Exception]) -> None:
-                    if error:
-                        stderr_text = stderr_buffer.getvalue().decode(
-                            errors="replace"
-                        ).strip()
+                    stderr_text = stderr_buffer.getvalue().decode(
+                        errors="replace"
+                    ).strip()
+                    failed = self._is_playback_failure(error, stderr_text)
+                    if failed:
                         log.error(
                             "Playback error di guild %d untuk '%s': %s%s",
                             player.guild_id,
                             track.title,
-                            error,
+                            error or "ffmpeg gagal membuka stream",
                             f" | ffmpeg: {stderr_text[-500:]}"
                             if stderr_text
                             else "",
                         )
                     try:
+                        if failed and not track.stream_retried:
+                            track.stream_retried = True
+                            log.info(
+                                "Mencoba ulang '%s' dengan URL stream baru "
+                                "di guild %d",
+                                track.title,
+                                player.guild_id,
+                            )
+                            coro = self._retry_failed_track(
+                                player, track, token, channel
+                            )
+                        elif failed:
+                            coro = self._on_track_finished(
+                                player,
+                                token,
+                                channel,
+                                notice=(
+                                    f"⚠️ Lewati **{track.title}**: "
+                                    "gagal memutar stream."
+                                ),
+                            )
+                        else:
+                            coro = self._on_track_finished(
+                                player, token, channel
+                            )
                         asyncio.run_coroutine_threadsafe(
-                            self._on_track_finished(player, token, channel),
+                            coro,
                             self.client.loop,
                         )
                     except RuntimeError:
@@ -195,29 +221,30 @@ class PlaybackMixin:
                     getattr(connection, "can_encrypt", "?"),
                     player.voice_client.is_playing(),
                 )
-                embed = discord.Embed(
-                    title="▶️ Sekarang diputar",
-                    description=f"[{track.title}]({track.display_url})",
-                    colour=EMBED_COLOUR,
-                )
-                embed.add_field(
-                    name="Durasi", value=track.duration_text, inline=True
-                )
-                embed.add_field(
-                    name="Uploader", value=track.uploader, inline=True
-                )
-                embed.add_field(
-                    name="Antrean",
-                    value=(
-                        f"{len(player.queue)} track"
-                        if player.queue
-                        else "kosong"
-                    ),
-                    inline=True,
-                )
-                if track.thumbnail:
-                    embed.set_thumbnail(url=track.thumbnail)
-                await channel.send(embed=embed)
+                if not track.stream_retried:
+                    embed = discord.Embed(
+                        title="▶️ Sekarang diputar",
+                        description=f"[{track.title}]({track.display_url})",
+                        colour=EMBED_COLOUR,
+                    )
+                    embed.add_field(
+                        name="Durasi", value=track.duration_text, inline=True
+                    )
+                    embed.add_field(
+                        name="Uploader", value=track.uploader, inline=True
+                    )
+                    embed.add_field(
+                        name="Antrean",
+                        value=(
+                            f"{len(player.queue)} track"
+                            if player.queue
+                            else "kosong"
+                        ),
+                        inline=True,
+                    )
+                    if track.thumbnail:
+                        embed.set_thumbnail(url=track.thumbnail)
+                    await channel.send(embed=embed)
                 self.schedule_prefetch(player)
                 return
             except Exception as e:
@@ -235,16 +262,58 @@ class PlaybackMixin:
         player.current = None
         player.schedule_idle_disconnect()
 
+    @staticmethod
+    def _is_playback_failure(
+        error: Optional[Exception],
+        stderr_text: str,
+    ) -> bool:
+        """True bila ffmpeg gagal memutar stream, termasuk race tanpa error."""
+        if error is not None:
+            return True
+        lowered = stderr_text.lower()
+        return any(
+            marker in lowered
+            for marker in (
+                "error opening input",
+                "server returned",
+                "http error",
+                "invalid data found when processing input",
+            )
+        )
+
+    async def _retry_failed_track(
+        self,
+        player: MusicPlayer,
+        track: Track,
+        token: int,
+        channel: discord.TextChannel,
+    ) -> None:
+        """Resolve ulang stream yang gagal lalu putar track yang sama sekali lagi."""
+        async with player.playback_lock:
+            if token != player.playback_token:
+                return
+            player.current = None
+            player.is_playing = False
+            player.is_paused = False
+            track.url = ""
+            track.http_headers = {}
+            track.resolve_failed = False
+            player.queue.insert(0, track)
+            await self._play_next_locked(player, channel)
 
     async def _on_track_finished(
         self,
         player: MusicPlayer,
         token: int,
         channel: discord.TextChannel,
+        *,
+        notice: Optional[str] = None,
     ) -> None:
         """Lanjutkan antrean hanya bila playback ini belum dibatalkan."""
         if token != player.playback_token:
             return
+        if notice:
+            await self._notify(channel, notice)
         player.is_playing = False
         player.is_paused = False
         player.current = None

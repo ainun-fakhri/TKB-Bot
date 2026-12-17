@@ -37,6 +37,7 @@ class Track:
     resolve_failed: bool = False
     requester_id: int = 0
     source: str = "user"
+    stream_retried: bool = False
 
     @property
     def duration_text(self) -> str:

@@ -329,6 +329,7 @@ biasanya `Requested format is not available` atau `No suitable extractor`.
 | `Antrean penuh (100 track)` | Batas antrean | Tunggu, `>skip`, atau `>stop` |
 | Spotify `401`/`403`/`429` | Credential salah, kedaluwarsa, atau rate limit | Perbaiki credential di `.env`; tanpa credential bot tetap memakai oEmbed |
 | Metadata Spotify tanpa artis | oEmbed hanya menyertakan judul | Isi `SPOTIFY_CLIENT_ID`/`SPOTIFY_CLIENT_SECRET` untuk metadata lengkap |
+| Log `ffmpeg process ... return code of 8` dan lagu langsung loncat | URL stream sementara (`googlevideo`) ditolak (HTTP 403) atau kedaluwarsa | Bot otomatis resolve ulang URL dan mencoba sekali lagi; jika masih gagal lagu dilewati dengan pesan. Untuk mengurangi frekuensi, perbarui `yt-dlp` dan jangan menahan antrean terlalu lama dalam keadaan `>pause` |
 
 Log musik memakai logger `tkb-bot.music`, sehingga error ekstraksi dan playback
 bisa difilter dari log utama.

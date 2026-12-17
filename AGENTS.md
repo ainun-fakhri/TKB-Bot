@@ -421,6 +421,23 @@ memuat package cog ber-`__init__.py` selain file `.py`. Perilaku, alias, dan
 kategori `>help` tidak berubah; `from cogs.music import ...` tetap kompatibel.
 Test regresi loader package dan registrasi command ada di `tests/test_music_package.py`.
 
+**Update 2026-12-17 (retry streaming setelah ffmpeg gagal)**: `discord.player` mencatat
+`ffmpeg process ... return code of 8` saat ffmpeg gagal membuka input (terverifikasi
+= HTTP 403/access denied dari URL `googlevideo` yang kedaluwarsa/ditolak). Perilaku
+baru: `after_play` membaca `stderr_buffer` dan menganggap error sebagai kegagalan
+playback (via `isinstance(error, discord.FFmpegProcessError)` atau penanda stderr
+`Error opening input`/`HTTP error`/`Server returned`/`Invalid data`, menutup celah
+race `poll()` yang membuat `error` kadang `None`). Saat gagal pertama, `Track.url`
+dan `http_headers` dikosongkan, `Track.stream_retried=True`, lalu
+`_retry_failed_track` me-resolve ulang URL dan memutar track yang sama sekali lagi
+di bawah `playback_lock` (hanya bila `playback_token` belum berubah) tanpa mengirim
+ulang embed "Sekarang diputar". Bila tetap gagal, track dilewati dengan pesan
+`⚠️ Lewati **<judul>**: gagal memutar stream.`
+Test regresi ada di `tests/test_music.py` (`test_playback_failure_*`,
+`test_playback_stderr_detects_failure_when_error_is_none`,
+`test_playback_normal_finish_moves_to_next_without_retry`,
+`test_playback_retry_does_not_resend_now_playing_embed`).
+
 **Update 2026-12-16 (autoplay rekomendasi YouTube)**:
 - Command baru `>autoplay` (`>ap`): toggle tanpa argumen, atau `on`/`off`/`status`.
   Hanya bisa dinyalakan saat bot di voice dan pengguna di channel yang sama; `off`
