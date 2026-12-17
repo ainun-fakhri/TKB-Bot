@@ -41,7 +41,7 @@
 | Task 6 — Pisahkan playback | ✅ Selesai |
 | Task 7 — Pisahkan skip vote | ✅ Selesai |
 | Task 8 — Pisahkan antrean dan finalisasi cog | ✅ Selesai |
-| Task 9 — Dokumentasi dan verifikasi akhir | ⬜ Belum |
+| Task 9 — Dokumentasi dan verifikasi akhir | ✅ Selesai |
 
 ---
 
@@ -173,6 +173,6 @@
 **Files:**
 - Modify: `AGENTS.md`, `README.md`, roadmap ini.
 
-- [ ] **Step 1:** Perbarui struktur proyek di `AGENTS.md` dan `README.md` agar menyebut package `cogs/music/`.
-- [ ] **Step 2:** Verifikasi akhir: compileall, seluruh `poetry run pytest`, script load cog, `main.load()` memuat `cogs.music`, `git diff --stat`, cek tidak ada rahasia.
-- [ ] **Step 3:** Update roadmap (semua task selesai), commit `docs(music): perbarui dokumentasi struktur package`.
+- [x] **Step 1:** Perbarui struktur proyek di `AGENTS.md` dan `README.md` agar menyebut package `cogs/music/`.
+- [x] **Step 2:** Verifikasi akhir: compileall, seluruh `poetry run pytest`, script load cog, `main.load()` memuat `cogs.music`, `git diff --stat`, cek tidak ada rahasia.
+- [x] **Step 3:** Update roadmap (semua task selesai), commit `docs(music): perbarui dokumentasi struktur package`.

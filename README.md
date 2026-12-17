@@ -95,7 +95,17 @@ utils.py           # helper murni tanpa I/O
 cogs/
   fun.py           # command hiburan
   help.py          # daftar command per kategori + detail command
-  music.py         # command musik (play, pause, skip, volume, dll)
+  music/           # package cog musik
+    __init__.py    # setup() dan re-export API publik
+    cog.py         # class Music, lifecycle client, get_player
+    models.py      # Track dan MusicPlayer per guild
+    tracks.py      # helper murni parsing track
+    extraction.py  # ekstraksi YouTube/Spotify/SoundCloud, resolve, prefetch
+    autoplay.py    # autoplay rekomendasi YouTube
+    voice.py       # koneksi/pemulihan voice, join/leave
+    playback.py    # loop pemutaran, playlist, play/pause/resume/stop
+    skip_vote.py   # vote skip, skip, forceskip
+    queue.py       # antrean, nowplaying, shuffle, volume, remove
   nsfw.py          # command NSFW (cek channel NSFW)
   productive.py    # command akademik (hanya nrp yang aktif)
   sholat.py        # jadwal sholat + dropdown provinsi/kota
