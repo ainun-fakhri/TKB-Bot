@@ -12,7 +12,7 @@ import config
 import utils
 
 if TYPE_CHECKING:
-    from cogs._skip_vote_view import SkipVoteView
+    from cogs.music.skip_vote import SkipVoteView
     from cogs.music.cog import Music
 
 log = logging.getLogger("tkb-bot.music")

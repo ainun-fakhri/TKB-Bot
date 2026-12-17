@@ -39,7 +39,7 @@
 | Task 4 — Pisahkan autoplay | ✅ Selesai |
 | Task 5 — Pisahkan voice | ✅ Selesai |
 | Task 6 — Pisahkan playback | ✅ Selesai |
-| Task 7 — Pisahkan skip vote | ⬜ Belum |
+| Task 7 — Pisahkan skip vote | ✅ Selesai |
 | Task 8 — Pisahkan antrean dan finalisasi cog | ⬜ Belum |
 | Task 9 — Dokumentasi dan verifikasi akhir | ⬜ Belum |
 
@@ -148,10 +148,10 @@
 **Interfaces:**
 - Produces: `SkipVoteView` dan `SkipVoteMixin` (`_has_active_track`, `_requester_present`, `_close_skip_vote`, `_perform_skip`, `_submit_skip_vote`, `_handle_skip_vote_interaction`, `skip`, `forceskip`, `_is_admin_or_owner`).
 
-- [ ] **Step 1:** Pindahkan `SkipVoteView` ke `skip_vote.py`, tambahkan `SkipVoteMixin` dengan method terkait, dan hapus file lama.
-- [ ] **Step 2:** Tambahkan `SkipVoteMixin` ke basis `Music`; hapus definisi lama; update import `tests/test_skip_vote.py` ke `cogs.music.skip_vote` (dan re-export di `cogs.music`).
-- [ ] **Step 3:** Verifikasi: compileall, `poetry run pytest`.
-- [ ] **Step 4:** Update roadmap, centang task, commit `refactor(music): pisahkan skip vote`.
+- [x] **Step 1:** Pindahkan `SkipVoteView` ke `skip_vote.py`, tambahkan `SkipVoteMixin` dengan method terkait, dan hapus file lama.
+- [x] **Step 2:** Tambahkan `SkipVoteMixin` ke basis `Music`; hapus definisi lama; update import `tests/test_skip_vote.py` ke `cogs.music.skip_vote` (dan re-export di `cogs.music`).
+- [x] **Step 3:** Verifikasi: compileall, `poetry run pytest`.
+- [x] **Step 4:** Update roadmap, centang task, commit `refactor(music): pisahkan skip vote`.
 
 ### Task 8: Pisahkan antrean dan finalisasi cog
 
