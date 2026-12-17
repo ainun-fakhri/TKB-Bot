@@ -60,6 +60,7 @@ tests/
   test_utils.py         # test pytest untuk helper murni dan konfigurasi
   test_help.py          # test helper command help dan pemetaan kategori
   test_music.py         # test klasifikasi input, metadata Spotify, antrean, track lazy
+  test_music_package.py # test loader package cog dan registrasi command musik
 .env.example            # template environment
 .gitignore              # .env dan file lokal tidak boleh masuk Git
 README.md               # dokumentasi untuk manusia
@@ -418,6 +419,7 @@ menjadi package `cogs/music/` dengan satu file per fitur (`models.py`, `tracks.p
 dan vote skip dipindah ke `queue.py` dan `skip_vote.py`. Loader `main.py` kini
 memuat package cog ber-`__init__.py` selain file `.py`. Perilaku, alias, dan
 kategori `>help` tidak berubah; `from cogs.music import ...` tetap kompatibel.
+Test regresi loader package dan registrasi command ada di `tests/test_music_package.py`.
 
 **Update 2026-12-16 (autoplay rekomendasi YouTube)**:
 - Command baru `>autoplay` (`>ap`): toggle tanpa argumen, atau `on`/`off`/`status`.

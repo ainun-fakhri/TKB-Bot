@@ -118,6 +118,7 @@ tests/
   test_utils.py    # test pytest untuk helper murni
   test_help.py     # test helper command help
   test_music.py    # test klasifikasi input, metadata, antrean, track lazy, prefetch
+  test_music_package.py # test loader package cog dan registrasi command musik
 pyproject.toml     # dependency Poetry
 poetry.lock        # lockfile Poetry
 ```
