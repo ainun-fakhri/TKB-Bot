@@ -90,6 +90,32 @@ poetry install
 poetry run python main.py
 ```
 
+## Docker
+
+Deploy di server dengan Docker Compose. Image di-build lokal dan konfigurasi tetap di `.env` host.
+
+```bash
+cp .env.example .env
+chmod 600 .env
+# isi TOKEN (dan credential Spotify bila ada)
+docker compose up -d --build
+docker compose logs -f bot
+```
+
+Menghentikan bot:
+
+```bash
+docker compose down
+```
+
+Catatan:
+- Image multi-stage berbasis `python:3.11-slim` sudah berisi `ffmpeg` dan Deno untuk `yt-dlp`; dependency dipasang dari `pyproject.toml` + `poetry.lock` dan bot berjalan sebagai user non-root.
+- `.env` dibaca lewat `env_file` Compose dan tidak ikut masuk image (`.dockerignore`); `.env` harus ada sebelum `docker compose up`.
+- Tanpa volume/port; data lokasi sholat statis ada di dalam image.
+- Log ke stdout/stderr dengan rotasi `json-file` (10 MB x 3).
+- `TOKEN` kosong membuat container keluar dengan kode 1; dengan `restart: unless-stopped` Compose akan mencoba ulang.
+- Setelah update kode: jalankan `docker compose up -d --build`.
+
 ## Struktur
 
 ```
@@ -123,6 +149,9 @@ tests/
   test_help.py     # test helper command help
   test_music.py    # test klasifikasi input, metadata, antrean, track lazy, prefetch
   test_music_package.py # test loader package cog dan registrasi command musik
+Dockerfile         # multi-stage image runtime
+.dockerignore      # file yang dikecualikan dari build context
+docker-compose.yml # deploy lokal dengan Docker Compose
 pyproject.toml     # dependency Poetry
 poetry.lock        # lockfile Poetry
 ```

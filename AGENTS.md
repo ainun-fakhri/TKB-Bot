@@ -31,6 +31,9 @@ Lint (`ruff`), pre-commit, dan CI belum ditambahkan.
 ## 3. Struktur Proyek
 
 ```text
+Dockerfile              # multi-stage image runtime
+.dockerignore           # file yang dikecualikan dari build context
+docker-compose.yml      # deploy lokal dengan Docker Compose
 main.py                 # entry point, intents, loader cog, ping, error handler
 config.py               # konfigurasi terpusat (prefix, timezone, endpoint, cooldown)
 utils.py                # helper murni tanpa I/O (ID galeri, formatter, helper help)
@@ -66,6 +69,7 @@ tests/
 README.md               # dokumentasi untuk manusia
 poetry.lock             # lockfile dependency
 pyproject.toml          # metadata dan dependency Poetry
+docs/superpowers/       # design dan plan perubahan berbasis skill
 ```
 
 ## 4. Setup Lokal
@@ -111,6 +115,23 @@ Jalankan test:
 
 ```bash
 poetry run pytest
+```
+
+Verifikasi Docker:
+
+```bash
+docker compose config --quiet
+docker compose build
+docker run --rm --entrypoint sh tkb-bot:local -c 'python --version && ffmpeg -version | head -n 1 && deno --version | head -n 1 && yt-dlp --version'
+docker run --rm -e TOKEN= tkb-bot:local; test $? -eq 1 && echo "guard OK"
+```
+
+Deploy lokal:
+
+```bash
+docker compose up -d --build
+docker compose logs -f bot
+docker compose down
 ```
 
 Cek ekstraksi musik tanpa token Discord (butuh jaringan dan `ffmpeg` hanya untuk playback):
@@ -296,6 +317,7 @@ Aturan:
 - Help per kategori, paginasi, dan detail command dengan alias.
 - Global `on_command_error`.
 - Logging terstruktur.
+- Deployment Docker Compose lokal dengan image multi-stage, ffmpeg, Deno, dan restart `unless-stopped`.
 
 ### P1 — Kualitas kode, fitur musik, dan perilaku bot
 
