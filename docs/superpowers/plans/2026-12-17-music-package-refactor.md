@@ -33,7 +33,7 @@
 
 | Task | Status |
 |---|---|
-| Task 1 — Bootstrap package dan loader | ⬜ Belum |
+| Task 1 — Bootstrap package dan loader | ✅ Selesai |
 | Task 2 — Pisahkan model, track, konstanta | ⬜ Belum |
 | Task 3 — Pisahkan ekstraksi | ⬜ Belum |
 | Task 4 — Pisahkan autoplay | ⬜ Belum |
@@ -57,11 +57,11 @@
 **Interfaces:**
 - Produces: package `cogs.music` dengan `setup(client)` dan seluruh re-export publik; `main.load()` memuat file `cogs/*.py` dan package `cogs/*/__init__.py`.
 
-- [ ] **Step 1:** Salin isi `cogs/music.py` ke `cogs/music/cog.py`; hapus `cogs/music.py`.
-- [ ] **Step 2:** Tulis `cogs/music/__init__.py`: import publik dari `cogs.music.cog`, re-export `discord` dan `YoutubeDL`, definisikan `async def setup(client): await client.add_cog(Music(client))` (hapus `setup` duplikat dari `cog.py` bila perlu).
-- [ ] **Step 3:** Perbarui `main.load()` agar memuat file `.py` dan direktori ber-`__init__.py`, tetap melewati nama berawalan `_`.
-- [ ] **Step 4:** Verifikasi: compileall, `poetry run pytest`, script load cog + cek `cogs.music` termuat.
-- [ ] **Step 5:** Update tabel Status Roadmap dan checkbox task ini, lalu commit `refactor(music): jadikan cogs/music package`.
+- [x] **Step 1:** Salin isi `cogs/music.py` ke `cogs/music/cog.py`; hapus `cogs/music.py`.
+- [x] **Step 2:** Tulis `cogs/music/__init__.py`: import publik dari `cogs.music.cog`, re-export `discord` dan `YoutubeDL`, definisikan `async def setup(client): await client.add_cog(Music(client))` (hapus `setup` duplikat dari `cog.py` bila perlu).
+- [x] **Step 3:** Perbarui `main.load()` agar memuat file `.py` dan direktori ber-`__init__.py`, tetap melewati nama berawalan `_`.
+- [x] **Step 4:** Verifikasi: compileall, `poetry run pytest`, script load cog + cek `cogs.music` termuat.
+- [x] **Step 5:** Update tabel Status Roadmap dan checkbox task ini, lalu commit `refactor(music): jadikan cogs/music package`.
 
 ### Task 2: Pisahkan model, track, dan konstanta
 

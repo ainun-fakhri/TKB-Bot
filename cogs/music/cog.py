@@ -2552,7 +2552,3 @@ class Music(commands.Cog):
         await ctx.send(
             f"✅ Lagu dihapus: **{removed_track.title}** - {removed_track.uploader}"
         )
-
-
-async def setup(client: commands.Bot) -> None:
-    await client.add_cog(Music(client))
