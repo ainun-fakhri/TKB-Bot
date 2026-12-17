@@ -148,16 +148,16 @@ class Sholat(commands.Cog):
         """Susun embed jadwal sholat yang ringkas dan mudah dibaca."""
         city = utils.format_location_name(schedule.city)
         embed = discord.Embed(
-            title=f"🕌 Jadwal Sholat {city}",
+            title=f"\U0001f54c Jadwal Sholat {city}",
             description=utils.format_sholat_date(day),
             colour=discord.Color.from_rgb(0, 230, 64),
         )
         prayers = (
-            ("🌄", "Subuh", schedule.subuh),
-            ("☀️", "Dzuhur", schedule.dzuhur),
-            ("🌤️", "Ashar", schedule.ashar),
-            ("🌇", "Maghrib", schedule.maghrib),
-            ("🌙", "Isya", schedule.isya),
+            ("\U0001f304", "Subuh", schedule.subuh),
+            ("\u2600️", "Dzuhur", schedule.dzuhur),
+            ("\U0001f324️", "Ashar", schedule.ashar),
+            ("\U0001f307", "Maghrib", schedule.maghrib),
+            ("\U0001f319", "Isya", schedule.isya),
         )
         for emoji, name, time in prayers:
             embed.add_field(

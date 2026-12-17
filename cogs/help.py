@@ -231,7 +231,7 @@ def build_overview_embed(
     prefix: str,
 ) -> discord.Embed:
     """Susun embed satu halaman daftar command."""
-    title = f"📖 Daftar Command — {page.category}"
+    title = f"\U0001f4d6 Daftar Command — {page.category}"
     if page.parts > 1:
         title += f" ({page.part}/{page.parts})"
 
@@ -463,7 +463,7 @@ class Help(commands.Cog):
         
         # Embed awal menunjukkan instruksi memilih kategori
         embed = discord.Embed(
-            title="📖 Daftar Command",
+            title="\U0001f4d6 Daftar Command",
             description=(
                 f"Gunakan dropdown di bawah untuk memilih kategori.\n"
                 f"Atau ketik `{prefix}help <command>` untuk detail satu command."

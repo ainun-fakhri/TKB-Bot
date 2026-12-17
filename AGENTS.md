@@ -546,6 +546,7 @@ Sebuah perubahan dianggap selesai jika:
 ## 14. Larangan
 
 - Jangan commit `.env`, token, API key, atau data pribadi.
+- Tulis emoji/emoticon di source code sebagai escape Unicode ASCII, misalnya `\\u2705` atau `\\U0001f3b5`; output Discord tetap menampilkan emoji asli.
 - Jangan hardcode token di kode.
 - Jangan memakai `requests` blocking di dalam async command.
 - Jangan memakai `discord.Intents.all()` tanpa justifikasi.

@@ -37,6 +37,10 @@ Hanya `>nrp` yang aktif di `cogs/productive.py`; command akademik lainnya masih 
 Putar lagu dari judul, link YouTube, atau link Spotify. Jika YouTube gagal, bot memakai
 metadata Spotify untuk mencari di SoundCloud, lalu fallback langsung ke SoundCloud.
 
+## Encoding pesan Discord
+
+Emoji/emoticon di source code ditulis sebagai escape Unicode ASCII, misalnya `\\u2705` atau `\\U0001f3b5`. Python menerjemahkannya saat runtime, sehingga output Discord tetap menampilkan emoji asli tanpa karakter emoji literal di source.
+
 ## Prasyarat
 
 - Python **3.11+** (sudah diuji dengan Python 3.14)

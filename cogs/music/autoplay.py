@@ -171,7 +171,7 @@ class AutoplayMixin:
             return []
         if not seed_id:
             await channel.send(
-                "🎵 Autoplay: tidak menemukan rekomendasi, musik berhenti."
+                "\U0001f3b5 Autoplay: tidak menemukan rekomendasi, musik berhenti."
             )
             return []
 
@@ -207,7 +207,7 @@ class AutoplayMixin:
 
         if not tracks:
             await channel.send(
-                "🎵 Autoplay: tidak menemukan rekomendasi, musik berhenti."
+                "\U0001f3b5 Autoplay: tidak menemukan rekomendasi, musik berhenti."
             )
             return []
 
@@ -234,7 +234,7 @@ class AutoplayMixin:
         action: Optional[str] = None,
     ) -> None:
         if ctx.guild is None:
-            await ctx.send("❌ Command musik hanya bisa dipakai di server.")
+            await ctx.send("\u274c Command musik hanya bisa dipakai di server.")
             return
 
         player = self.get_player(ctx.guild)
@@ -243,7 +243,7 @@ class AutoplayMixin:
 
         if choice == "status":
             state = "aktif" if player.autoplay else "nonaktif"
-            await ctx.send(f"🔁 Autoplay: **{state}**.")
+            await ctx.send(f"\U0001f501 Autoplay: **{state}**.")
             return
 
         if choice == "off" or (not choice and player.autoplay):
@@ -253,7 +253,7 @@ class AutoplayMixin:
 
         if choice not in ("", "on"):
             await ctx.send(
-                f"❌ Gunakan `{config.PREFIX}autoplay on`, "
+                f"\u274c Gunakan `{config.PREFIX}autoplay on`, "
                 f"`{config.PREFIX}autoplay off`, atau "
                 f"`{config.PREFIX}autoplay status`."
             )
@@ -261,7 +261,7 @@ class AutoplayMixin:
 
         if not player.voice_client or not player.voice_client.is_connected():
             await ctx.send(
-                "❌ Bot belum berada di voice channel. Gunakan `>join` atau "
+                "\u274c Bot belum berada di voice channel. Gunakan `>join` atau "
                 "`>play` dulu."
             )
             return
@@ -270,6 +270,6 @@ class AutoplayMixin:
 
         player.autoplay = True
         await ctx.send(
-            "🔁 Autoplay **aktif** — rekomendasi YouTube akan diputar "
+            "\U0001f501 Autoplay **aktif** — rekomendasi YouTube akan diputar "
             "otomatis saat antrean habis."
         )

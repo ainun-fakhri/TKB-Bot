@@ -259,7 +259,7 @@ class SkipVoteMixin:
         # Tolak jika vote sudah ditutup atau track berubah
         if vote.closed or player.skip_vote is not vote or player.current is not track:
             await interaction.response.send_message(
-                "❌ Vote sudah ditutup atau lagu berganti.",
+                "\u274c Vote sudah ditutup atau lagu berganti.",
                 ephemeral=True,
             )
             return
@@ -290,7 +290,7 @@ class SkipVoteMixin:
         player.refresh_state()
 
         if not self._has_active_track(player):
-            await ctx.send("❌ Tidak ada lagu yang diputar.")
+            await ctx.send("\u274c Tidak ada lagu yang diputar.")
             return
 
         if not await self._require_same_voice(ctx, player):
@@ -298,7 +298,7 @@ class SkipVoteMixin:
 
         track = player.preparing or player.current
         if not track:
-            await ctx.send("❌ Tidak ada lagu yang diputar.")
+            await ctx.send("\u274c Tidak ada lagu yang diputar.")
             return
 
         # Jika pemutat atau pemutat tidak hadir: skip langsung
@@ -324,16 +324,16 @@ class SkipVoteMixin:
     )
     async def forceskip(self, ctx: commands.Context) -> None:
         if ctx.guild is None:
-            await ctx.send("❌ Command musik hanya bisa dipakai di server.")
+            await ctx.send("\u274c Command musik hanya bisa dipakai di server.")
             return
         if not self._is_admin_or_owner(ctx):
-            await ctx.send("❌ Command ini hanya untuk admin atau owner server.")
+            await ctx.send("\u274c Command ini hanya untuk admin atau owner server.")
             return
 
         player = self.get_player(ctx.guild)
         player.refresh_state()
         if not self._has_active_track(player):
-            await ctx.send("❌ Tidak ada lagu yang diputar.")
+            await ctx.send("\u274c Tidak ada lagu yang diputar.")
             return
 
         await self._perform_skip(player, ctx.channel)

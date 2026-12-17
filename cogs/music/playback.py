@@ -105,7 +105,7 @@ class PlaybackMixin:
                         utils.youtube_video_id(track.webpage_url)
                     )
                     await channel.send(
-                        f"⚠️ Lewati **{track.title}**: tidak tersedia."
+                        f"\u26a0️ Lewati **{track.title}**: tidak tersedia."
                     )
                     continue
                 track = resolved
@@ -121,7 +121,7 @@ class PlaybackMixin:
                     utils.youtube_video_id(track.webpage_url)
                 )
                 await channel.send(
-                    "⚠️ Lewati "
+                    "\u26a0️ Lewati "
                     f"**{track.title}**: terlalu panjang "
                     f"(max {utils.format_duration(config.MUSIC_MAX_TRACK_SECONDS)})."
                 )
@@ -134,7 +134,7 @@ class PlaybackMixin:
                 player.is_paused = False
                 player.current = None
                 await channel.send(
-                    "❌ Bot terputus dari voice channel. Lagu tetap di antrean."
+                    "\u274c Bot terputus dari voice channel. Lagu tetap di antrean."
                 )
                 return
 
@@ -191,7 +191,7 @@ class PlaybackMixin:
                                 token,
                                 channel,
                                 notice=(
-                                    f"⚠️ Lewati **{track.title}**: "
+                                    f"\u26a0️ Lewati **{track.title}**: "
                                     "gagal memutar stream."
                                 ),
                             )
@@ -250,7 +250,7 @@ class PlaybackMixin:
             except Exception as e:
                 log.exception("Gagal putar track: %s", track.title)
                 await channel.send(
-                    f"❌ Gagal memutar **{track.title}**: {str(e)[:100]}"
+                    f"\u274c Gagal memutar **{track.title}**: {str(e)[:100]}"
                 )
                 player.is_playing = False
                 player.is_paused = False
@@ -328,21 +328,21 @@ class PlaybackMixin:
         query: str,
     ) -> None:
         if not query or not query.strip():
-            await ctx.send("❌ Masukkan judul lagu, link YouTube, link Spotify, atau link playlist.")
+            await ctx.send("\u274c Masukkan judul lagu, link YouTube, link Spotify, atau link playlist.")
             return
 
         if ctx.guild is None:
-            await ctx.send("❌ Command musik hanya bisa dipakai di server.")
+            await ctx.send("\u274c Command musik hanya bisa dipakai di server.")
             return
 
         if not ctx.author.voice or not ctx.author.voice.channel:
-            await ctx.send("❌ Anda harus berada di voice channel.")
+            await ctx.send("\u274c Anda harus berada di voice channel.")
             return
 
         try:
             music_query = utils.classify_music_query(query)
         except ValueError:
-            await ctx.send("❌ Kata kunci lagu tidak boleh kosong.")
+            await ctx.send("\u274c Kata kunci lagu tidak boleh kosong.")
             return
 
         await ctx.defer()
@@ -373,7 +373,7 @@ class PlaybackMixin:
             track = await self.resolve_track(music_query)
             if not track:
                 await ctx.send(
-                    f"❌ Lagu **{query[:50]}** tidak ditemukan di YouTube maupun "
+                    f"\u274c Lagu **{query[:50]}** tidak ditemukan di YouTube maupun "
                     "SoundCloud. Coba judul lain atau link YouTube."
                 )
                 return
@@ -383,7 +383,7 @@ class PlaybackMixin:
                 config.MUSIC_MAX_TRACK_SECONDS,
             ):
                 await ctx.send(
-                    "❌ Lagu terlalu panjang "
+                    "\u274c Lagu terlalu panjang "
                     f"(max {utils.format_duration(config.MUSIC_MAX_TRACK_SECONDS)}). "
                     f"Durasi: {track.duration_text}"
                 )
@@ -393,7 +393,7 @@ class PlaybackMixin:
                 track.requester_id = ctx.author.id
                 position = player.insert_request(track)
             except ValueError as e:
-                await ctx.send(f"❌ {str(e)}")
+                await ctx.send(f"\u274c {str(e)}")
                 return
 
             if (
@@ -402,7 +402,7 @@ class PlaybackMixin:
                 or player.preparing is not None
             ):
                 embed = discord.Embed(
-                    title="✅ Ditambahkan ke antrean",
+                    title="\u2705 Ditambahkan ke antrean",
                     description=f"[{track.title}]({track.display_url})",
                     colour=EMBED_COLOUR,
                 )
@@ -427,7 +427,7 @@ class PlaybackMixin:
         remaining = config.MUSIC_MAX_QUEUE - len(player.queue)
         if remaining <= 0:
             await ctx.send(
-                f"❌ Antrean penuh ({config.MUSIC_MAX_QUEUE} track). "
+                f"\u274c Antrean penuh ({config.MUSIC_MAX_QUEUE} track). "
                 "Tunggu lagu selesai atau gunakan `>skip`."
             )
             return
@@ -449,7 +449,7 @@ class PlaybackMixin:
 
         if not tracks:
             await ctx.send(
-                "❌ Gagal memuat playlist YouTube. "
+                "\u274c Gagal memuat playlist YouTube. "
                 "Cek URL atau coba link yang lain."
             )
             return
@@ -464,11 +464,11 @@ class PlaybackMixin:
                 break
 
         if added == 0:
-            await ctx.send("❌ Tidak ada track valid dari playlist.")
+            await ctx.send("\u274c Tidak ada track valid dari playlist.")
             return
 
         embed = discord.Embed(
-            title="✅ Playlist ditambahkan",
+            title="\u2705 Playlist ditambahkan",
             description=(
                 f"[{playlist_id}]"
                 f"(https://youtube.com/playlist?list={playlist_id})"
@@ -511,7 +511,7 @@ class PlaybackMixin:
         remaining = config.MUSIC_MAX_QUEUE - len(player.queue)
         if remaining <= 0:
             await ctx.send(
-                f"❌ Antrean penuh ({config.MUSIC_MAX_QUEUE} track). "
+                f"\u274c Antrean penuh ({config.MUSIC_MAX_QUEUE} track). "
                 "Tunggu lagu selesai atau gunakan `>skip`."
             )
             return
@@ -533,7 +533,7 @@ class PlaybackMixin:
 
         if not metadata_list:
             await ctx.send(
-                "❌ Gagal memuat playlist Spotify. "
+                "\u274c Gagal memuat playlist Spotify. "
                 "Cek URL, credential, atau coba link yang lain."
             )
             return
@@ -561,11 +561,11 @@ class PlaybackMixin:
                 break
 
         if added == 0:
-            await ctx.send("❌ Tidak ada track valid dari playlist.")
+            await ctx.send("\u274c Tidak ada track valid dari playlist.")
             return
 
         embed = discord.Embed(
-            title="✅ Playlist ditambahkan",
+            title="\u2705 Playlist ditambahkan",
             description=f"Spotify Playlist: {playlist_id}",
             colour=EMBED_COLOUR,
         )
@@ -600,7 +600,7 @@ class PlaybackMixin:
         player = self.get_player(ctx.guild)
         player.refresh_state()
         if not player.voice_client or not player.is_playing or player.is_paused:
-            await ctx.send("❌ Tidak ada lagu yang sedang diputar.")
+            await ctx.send("\u274c Tidak ada lagu yang sedang diputar.")
             return
         player.voice_client.pause()
         player.is_paused = True
@@ -611,7 +611,7 @@ class PlaybackMixin:
         player = self.get_player(ctx.guild)
         player.refresh_state()
         if not player.voice_client or not player.is_paused:
-            await ctx.send("❌ Tidak ada lagu yang dijeda.")
+            await ctx.send("\u274c Tidak ada lagu yang dijeda.")
             return
         player.voice_client.resume()
         player.is_paused = False
@@ -627,7 +627,7 @@ class PlaybackMixin:
             or player.current
             or player.preparing
         ):
-            await ctx.send("❌ Tidak ada lagu yang diputar.")
+            await ctx.send("\u274c Tidak ada lagu yang diputar.")
             return
 
         if player.preparing is not None:

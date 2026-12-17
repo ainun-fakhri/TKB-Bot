@@ -62,7 +62,7 @@ class MusicQueueView(discord.ui.View):
         description = "\n".join(lines) if lines else "(kosong)"
         
         embed = discord.Embed(
-            title=f"📋 Antrean ({len(self.player.queue)} track)",
+            title=f"\U0001f4cb Antrean ({len(self.player.queue)} track)",
             description=description,
             colour=EMBED_COLOUR,
         )
@@ -151,7 +151,7 @@ class QueueMixin:
         player = self.get_player(ctx.guild)
         player.refresh_state()
         if not player.current:
-            await ctx.send("❌ Tidak ada lagu yang diputar.")
+            await ctx.send("\u274c Tidak ada lagu yang diputar.")
             return
         embed = discord.Embed(
             title="▶️ Sekarang diputar",
@@ -190,7 +190,7 @@ class QueueMixin:
                     await ctx.send("Antrean kosong. Autoplay aktif.")
             else:
                 await ctx.send(
-                    "❌ Antrean kosong."
+                    "\u274c Antrean kosong."
                     if not player.current
                     else "Tidak ada antrian"
                 )
@@ -211,13 +211,13 @@ class QueueMixin:
         player = self.get_player(ctx.guild)
         player.refresh_state()
         if not player.queue:
-            await ctx.send("❌ Antrean kosong.")
+            await ctx.send("\u274c Antrean kosong.")
             return
         count = player.shuffle_queue()
         if count < 2:
-            await ctx.send("❌ Butuh minimal 2 lagu di antrean untuk diacak.")
+            await ctx.send("\u274c Butuh minimal 2 lagu di antrean untuk diacak.")
             return
-        await ctx.send(f"🔀 Antrean diacak ({count} lagu).")
+        await ctx.send(f"\U0001f500 Antrean diacak ({count} lagu).")
 
     @commands.command(help="Atur volume musik (0-100)", aliases=["vol"])
     async def volume(
@@ -227,13 +227,13 @@ class QueueMixin:
     ) -> None:
         player = self.get_player(ctx.guild)
         if level is None:
-            await ctx.send(f"🔊 Volume saat ini: {player.volume}%")
+            await ctx.send(f"\U0001f50a Volume saat ini: {player.volume}%")
             return
 
         player.volume = utils.clamp(level, 0, 100)
         if player.voice_client and player.voice_client.source:
             player.voice_client.source.volume = player.volume / 100.0
-        await ctx.send(f"🔊 Volume diatur ke {player.volume}%")
+        await ctx.send(f"\U0001f50a Volume diatur ke {player.volume}%")
 
     @commands.command(help="Hapus lagu dari antrean berdasarkan nomor")
     async def remove(
@@ -242,20 +242,20 @@ class QueueMixin:
         position: int,
     ) -> None:
         if ctx.guild is None:
-            await ctx.send("❌ Command musik hanya bisa dipakai di server.")
+            await ctx.send("\u274c Command musik hanya bisa dipakai di server.")
             return
         
         player = self.get_player(ctx.guild)
         player.refresh_state()
         
         if not player.queue:
-            await ctx.send("❌ Antrean kosong.")
+            await ctx.send("\u274c Antrean kosong.")
             return
         
         # Validasi posisi (user input adalah 1-indexed)
         if position < 1 or position > len(player.queue):
             await ctx.send(
-                f"❌ Nomor antrean harus antara 1 dan {len(player.queue)}."
+                f"\u274c Nomor antrean harus antara 1 dan {len(player.queue)}."
             )
             return
         
@@ -263,5 +263,5 @@ class QueueMixin:
         removed_track = player.queue.pop(position - 1)
         
         await ctx.send(
-            f"✅ Lagu dihapus: **{removed_track.title}** - {removed_track.uploader}"
+            f"\u2705 Lagu dihapus: **{removed_track.title}** - {removed_track.uploader}"
         )

@@ -67,24 +67,24 @@ class Music(
     ) -> bool:
         """Pastikan pengguna berada di voice channel yang sama dengan bot."""
         if ctx.guild is None:
-            await ctx.send("❌ Command musik hanya bisa dipakai di server.")
+            await ctx.send("\u274c Command musik hanya bisa dipakai di server.")
             return False
 
         author_voice = getattr(ctx.author, "voice", None)
         author_channel = getattr(author_voice, "channel", None)
         if author_channel is None:
             await ctx.send(
-                "❌ Anda harus berada di voice channel yang sama dengan bot."
+                "\u274c Anda harus berada di voice channel yang sama dengan bot."
             )
             return False
 
         bot_channel = player.voice_client.channel if player.voice_client else None
         if bot_channel is None:
-            await ctx.send("❌ Bot tidak ada di voice channel.")
+            await ctx.send("\u274c Bot tidak ada di voice channel.")
             return False
         if author_channel.id != bot_channel.id:
             await ctx.send(
-                "❌ Anda harus berada di voice channel yang sama dengan bot."
+                "\u274c Anda harus berada di voice channel yang sama dengan bot."
             )
             return False
         return True

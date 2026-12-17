@@ -140,18 +140,18 @@ class VoiceMixin:
     ) -> Optional[discord.VoiceChannel]:
         """Pastikan bot terhubung ke voice channel pengguna."""
         if ctx.guild is None:
-            await ctx.send("❌ Command musik hanya bisa dipakai di server.")
+            await ctx.send("\u274c Command musik hanya bisa dipakai di server.")
             return None
 
         if not ctx.author.voice or not ctx.author.voice.channel:
-            await ctx.send("❌ Anda harus berada di voice channel.")
+            await ctx.send("\u274c Anda harus berada di voice channel.")
             return None
 
         channel = ctx.author.voice.channel
         permissions = channel.permissions_for(ctx.guild.me)
         if not permissions.speak:
             await ctx.send(
-                f"❌ Bot tidak punya izin **Speak** di **{channel.name}**."
+                f"\u274c Bot tidak punya izin **Speak** di **{channel.name}**."
             )
             return None
 
@@ -160,19 +160,19 @@ class VoiceMixin:
         except asyncio.TimeoutError:
             log.exception("Waktu habis join voice channel '%s'", channel.name)
             await ctx.send(
-                "❌ Waktu habis saat menyambung ke voice channel. "
+                "\u274c Waktu habis saat menyambung ke voice channel. "
                 "Cek koneksi jaringan host lalu coba lagi."
             )
             return None
         except discord.Forbidden:
             log.exception("Izin ditolak saat join voice '%s'", channel.name)
             await ctx.send(
-                f"❌ Bot tidak punya izin bergabung ke **{channel.name}**."
+                f"\u274c Bot tidak punya izin bergabung ke **{channel.name}**."
             )
             return None
         except Exception as e:
             log.exception("Gagal join voice channel '%s'", channel.name)
-            await ctx.send(f"❌ Gagal join voice channel: {str(e)[:100]}")
+            await ctx.send(f"\u274c Gagal join voice channel: {str(e)[:100]}")
             return None
 
         return channel
@@ -273,12 +273,12 @@ class VoiceMixin:
             and player.preparing is None
         ):
             player.reset_autoplay()
-            await self._notify(target, "⚠️ Koneksi voice terputus.")
+            await self._notify(target, "\u26a0️ Koneksi voice terputus.")
             return
 
         await self._notify(
             target,
-            "⚠️ Koneksi voice terputus. Mencoba memulihkan...",
+            "\u26a0️ Koneksi voice terputus. Mencoba memulihkan...",
         )
         player.cancel_reconnect()
         player.reconnect_task = asyncio.create_task(
@@ -341,7 +341,7 @@ class VoiceMixin:
         # Prune and check quorum
         vote.prune(vote.human_member_ids())
         if vote.is_passed():
-            await vote.close("✅ Vote lolos. Lagu dilewati.")
+            await vote.close("\u2705 Vote lolos. Lagu dilewati.")
             await self._perform_skip(player, vote.channel, announce=False)
         elif vote.message is not None:
             try:
@@ -398,7 +398,7 @@ class VoiceMixin:
             log.info(
                 "Voice tersambung kembali di guild %d", player.guild_id
             )
-            await self._notify(target, "🔊 Koneksi voice tersambung kembali.")
+            await self._notify(target, "\U0001f50a Koneksi voice tersambung kembali.")
             if target is not None:
                 await self.play_next(player, target)
             return
@@ -411,14 +411,14 @@ class VoiceMixin:
         player.reset_autoplay()
         await self._notify(
             target,
-            "❌ Gagal memulihkan koneksi voice. "
+            "\u274c Gagal memulihkan koneksi voice. "
             "Gunakan `>play` atau `>join` untuk mencoba lagi.",
         )
 
     @commands.command(help="Bot bergabung ke voice channel Anda")
     async def join(self, ctx: commands.Context) -> None:
         if ctx.guild is None:
-            await ctx.send("❌ Command musik hanya bisa dipakai di server.")
+            await ctx.send("\u274c Command musik hanya bisa dipakai di server.")
             return
         player = self.get_player(ctx.guild)
         player.last_text_channel = ctx.channel
@@ -432,24 +432,24 @@ class VoiceMixin:
 
         if before and before is player.voice_client:
             if before.channel.id == channel.id:
-                await ctx.send(f"✅ Bot sudah berada di **{channel.name}**.")
+                await ctx.send(f"\u2705 Bot sudah berada di **{channel.name}**.")
             else:
-                await ctx.send(f"🔊 Bot pindah ke **{channel.name}**.")
+                await ctx.send(f"\U0001f50a Bot pindah ke **{channel.name}**.")
             return
 
-        await ctx.send(f"🔊 Bot bergabung ke **{channel.name}**.")
+        await ctx.send(f"\U0001f50a Bot bergabung ke **{channel.name}**.")
 
     @commands.command(help="Bot keluar dari voice channel")
     async def leave(self, ctx: commands.Context) -> None:
         if ctx.guild is None:
-            await ctx.send("❌ Command musik hanya bisa dipakai di server.")
+            await ctx.send("\u274c Command musik hanya bisa dipakai di server.")
             return
         player = self.get_player(ctx.guild)
         player.refresh_state()
         if not player.voice_client:
-            await ctx.send("❌ Bot tidak ada di voice channel.")
+            await ctx.send("\u274c Bot tidak ada di voice channel.")
             return
         if not await self._require_same_voice(ctx, player):
             return
         await player.disconnect()
-        await ctx.send("👋 Bot keluar dari voice channel.")
+        await ctx.send("\U0001f44b Bot keluar dari voice channel.")
