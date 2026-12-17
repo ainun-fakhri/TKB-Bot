@@ -38,7 +38,7 @@
 | Task 3 — Pisahkan ekstraksi | ✅ Selesai |
 | Task 4 — Pisahkan autoplay | ✅ Selesai |
 | Task 5 — Pisahkan voice | ✅ Selesai |
-| Task 6 — Pisahkan playback | ⬜ Belum |
+| Task 6 — Pisahkan playback | ✅ Selesai |
 | Task 7 — Pisahkan skip vote | ⬜ Belum |
 | Task 8 — Pisahkan antrean dan finalisasi cog | ⬜ Belum |
 | Task 9 — Dokumentasi dan verifikasi akhir | ⬜ Belum |
@@ -133,10 +133,10 @@
 **Interfaces:**
 - Produces: `PlaybackMixin` berisi `play_next`, `_play_next_locked`, `_on_track_finished`, command `play`, `_play_youtube_playlist`, `_play_spotify_playlist`, `pause`, `resume`, `stop`.
 
-- [ ] **Step 1:** Buat `playback.py`; pindahkan loop playback, handler playlist, dan command playback.
-- [ ] **Step 2:** Tambahkan `PlaybackMixin` ke basis `Music`; hapus definisi lama.
-- [ ] **Step 3:** Verifikasi: compileall, `poetry run pytest`.
-- [ ] **Step 4:** Update roadmap, centang task, commit `refactor(music): pisahkan playback`.
+- [x] **Step 1:** Buat `playback.py`; pindahkan loop playback, handler playlist, dan command playback.
+- [x] **Step 2:** Tambahkan `PlaybackMixin` ke basis `Music`; hapus definisi lama.
+- [x] **Step 3:** Verifikasi: compileall, `poetry run pytest`.
+- [x] **Step 4:** Update roadmap, centang task, commit `refactor(music): pisahkan playback`.
 
 ### Task 7: Pisahkan skip vote
 
