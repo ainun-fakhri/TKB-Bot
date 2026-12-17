@@ -34,7 +34,7 @@
 | Task | Status |
 |---|---|
 | Task 1 — Bootstrap package dan loader | ✅ Selesai |
-| Task 2 — Pisahkan model, track, konstanta | ⬜ Belum |
+| Task 2 — Pisahkan model, track, konstanta | ✅ Selesai |
 | Task 3 — Pisahkan ekstraksi | ⬜ Belum |
 | Task 4 — Pisahkan autoplay | ⬜ Belum |
 | Task 5 — Pisahkan voice | ⬜ Belum |
@@ -74,11 +74,11 @@
 - Produces: `models.Track`, `models.MusicPlayer`, `models.has_human_members(channel) -> bool`, helper track di `tracks.py`.
 - Consumes: Task 1 package.
 
-- [ ] **Step 1:** Buat `models.py`; pindahkan `Track`, `MusicPlayer`, dan jadikan pengecekan human di `_empty_disconnect_countdown` memakai `has_human_members(channel)`.
-- [ ] **Step 2:** Buat `tracks.py`; pindahkan konstanta dan helper track murni.
-- [ ] **Step 3:** Hapus definisi lama dari `cog.py`; import dari modul baru; pertahankan re-export di `cogs/music/__init__.py`.
-- [ ] **Step 4:** Verifikasi: compileall, `poetry run pytest`, cek import publik.
-- [ ] **Step 5:** Update roadmap, centang task, commit `refactor(music): pisahkan model dan helper track`.
+- [x] **Step 1:** Buat `models.py`; pindahkan `Track`, `MusicPlayer`, dan jadikan pengecekan human di `_empty_disconnect_countdown` memakai `has_human_members(channel)`.
+- [x] **Step 2:** Buat `tracks.py`; pindahkan konstanta dan helper track murni.
+- [x] **Step 3:** Hapus definisi lama dari `cog.py`; import dari modul baru; pertahankan re-export di `cogs/music/__init__.py`.
+- [x] **Step 4:** Verifikasi: compileall, `poetry run pytest`, cek import publik.
+- [x] **Step 5:** Update roadmap, centang task, commit `refactor(music): pisahkan model dan helper track`.
 
 ### Task 3: Pisahkan ekstraksi
 
