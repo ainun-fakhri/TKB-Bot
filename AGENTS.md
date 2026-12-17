@@ -238,11 +238,9 @@ Aturan:
 - `quote` bergantung pada ZenQuotes yang memiliki rate limit; sudah dimitigasi cache
   60 detik dan fallback ke quote lama saat API gagal.
 - Fitur musik bergantung pada `yt-dlp`; YouTube/SoundCloud bisa berubah kapan saja.
-  Pencarian judul memakai hingga lima hasil YouTube (`ytsearch5`), memprioritaskan
-  metadata kategori `Music`, channel `- Topic`, dan label `Official Audio`/`Official Lyric`.
-  Cover, karaoke, live, akustik, instrumental, dan tribute disaring kecuali query
-  memintanya secara eksplisit. Jalankan `scripts/check_music.py` sebelum/sesudah update
-  dan ikuti runbook di README.
+  Pencarian judul memakai hasil teratas `ytsearch` YouTube lalu jatuh ke SoundCloud;
+  belum ada pemeringkatan metadata. Jalankan `scripts/check_music.py` sebelum/sesudah
+  update dan ikuti runbook di README.
 - Spotify Web API hanya dipakai bila `SPOTIFY_CLIENT_ID` dan `SPOTIFY_CLIENT_SECRET`
   diisi. Tanpa credential, metadata memakai oEmbed yang tidak menyertakan nama artis.
 - Bot memakai satu `MusicPlayer` per guild; idle disconnect berjalan 5 menit setelah

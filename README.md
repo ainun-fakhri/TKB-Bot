@@ -133,7 +133,7 @@ memastikan jumlah provinsi/kota dan ID tetap valid.
 
 ### Penggunaan
 
-`>play` memutar lagu dari judul, link YouTube, link Spotify, atau playlist YouTube/Spotify. Untuk pencarian judul, bot mengambil hingga lima hasil YouTube lalu memprioritaskan kategori `Music`, channel `- Topic`, dan label `Official Audio`/`Official Lyric`. Cover, karaoke, live, akustik, instrumental, dan tribute diabaikan kecuali query menyebutkannya, misalnya `>p semua tentang kita cover`. Link langsung tetap diputar sesuai URL pengguna. Pengguna dan bot
+`>play` memutar lagu dari judul, link YouTube, link Spotify, atau playlist YouTube/Spotify. Untuk pencarian judul, bot memakai hasil teratas pencarian YouTube (`ytsearch`) lalu jatuh ke SoundCloud bila tidak ada hasil. Link langsung tetap diputar sesuai URL pengguna. Pengguna dan bot
 harus berada di voice channel yang sama. Bot memerlukan permission **Connect** dan
 **Speak** di voice channel tersebut. Command kontrol seperti `>leave` hanya bisa
 dipakai oleh pengguna yang berada di voice channel yang sama dengan bot. Daftar
@@ -224,8 +224,8 @@ dengan pesan.
 1. **Playlist YouTube**: daftar flat → stream per lagu saat giliran
 2. **Playlist Spotify**: metadata → stream per lagu saat giliran
 3. **Single track YouTube**: stream via yt-dlp
-4. **Single track Spotify**: metadata Spotify → pencarian YouTube terkurasi → SoundCloud
-5. **Judul/search**: `ytsearch5` → pilih hasil YouTube Music/official → SoundCloud
+4. **Single track Spotify**: metadata Spotify → YouTube (`ytsearch`) → SoundCloud
+5. **Judul/search**: YouTube (`ytsearch`) → SoundCloud (`scsearch`)
 
 | Item | Nilai |
 |---|---|
