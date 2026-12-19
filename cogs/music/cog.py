@@ -88,4 +88,3 @@ class Music(
             )
             return False
         return True
-

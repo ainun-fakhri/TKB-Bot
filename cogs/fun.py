@@ -81,5 +81,6 @@ class Fun(commands.Cog):
             return
         await ctx.send(fact)
 
+
 async def setup(client: commands.Bot) -> None:
     await client.add_cog(Fun(client))

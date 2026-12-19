@@ -10,7 +10,6 @@ import config
 import utils
 from cogs.music.models import Track
 
-
 YDL_BASE_OPTIONS = {
     "format": "bestaudio/best",
     "noplaylist": True,
@@ -118,9 +117,7 @@ def track_from_flat_entry(
 
     if not webpage_url:
         raw_url = entry.get("url")
-        if isinstance(raw_url, str) and raw_url.startswith(
-            ("http://", "https://")
-        ):
+        if isinstance(raw_url, str) and raw_url.startswith(("http://", "https://")):
             webpage_url = raw_url
 
     if not webpage_url:

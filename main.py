@@ -86,7 +86,7 @@ async def main() -> None:
 
     async with client:
         await load()
-        
+
         # Retry logic untuk handle transient DNS/network errors saat startup
         max_retries = 3
         for attempt in range(1, max_retries + 1):
@@ -96,24 +96,30 @@ async def main() -> None:
             except Exception as e:
                 # Cek DNS error berdasarkan exception type atau message
                 is_dns_error = (
-                    "ClientConnectorDNSError" in type(e).__name__ or
-                    "gaierror" in str(type(e)) or
-                    any(msg in str(e) for msg in [
-                        "No address associated with hostname",
-                        "Name or service not known",
-                        "Temporary failure in name resolution",
-                        "nodename nor servname provided",
-                    ])
+                    "ClientConnectorDNSError" in type(e).__name__
+                    or "gaierror" in str(type(e))
+                    or any(
+                        msg in str(e)
+                        for msg in [
+                            "No address associated with hostname",
+                            "Name or service not known",
+                            "Temporary failure in name resolution",
+                            "nodename nor servname provided",
+                        ]
+                    )
                 )
                 if not is_dns_error:
                     raise
                 if attempt >= max_retries:
                     log.error("Gagal connect setelah %d percobaan: %s", max_retries, e)
                     raise
-                wait_seconds = 2 ** attempt  # 2, 4, 8 detik
+                wait_seconds = 2**attempt  # 2, 4, 8 detik
                 log.warning(
                     "DNS/network error saat startup (attempt %d/%d), tunggu %d detik: %s",
-                    attempt, max_retries, wait_seconds, e
+                    attempt,
+                    max_retries,
+                    wait_seconds,
+                    e,
                 )
                 await asyncio.sleep(wait_seconds)
 

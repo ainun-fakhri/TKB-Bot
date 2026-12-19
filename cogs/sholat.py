@@ -50,9 +50,7 @@ class Sholat(commands.Cog):
             )
             return utils.parse_sholat_locations_payload(payload)
         except (OSError, json.JSONDecodeError, ValueError):
-            log.exception(
-                "Gagal memuat data lokasi sholat, memakai fallback Surabaya"
-            )
+            log.exception("Gagal memuat data lokasi sholat, memakai fallback Surabaya")
             return (
                 utils.SholatProvince(
                     name=config.SHOLAT_FALLBACK_PROVINCE_NAME,
@@ -319,8 +317,7 @@ class SholatProvinceView(SholatView):
             interaction,
             new_view,
             content=(
-                "Pilih kabupaten/kota di "
-                f"{utils.format_location_name(province.name)}:"
+                f"Pilih kabupaten/kota di {utils.format_location_name(province.name)}:"
             ),
         )
 
@@ -429,11 +426,7 @@ class SholatCityView(SholatView):
         try:
             schedule = await self.cog.get_schedule(city, day)
         except SholatRateLimited as exc:
-            retry = (
-                f" dalam {exc.retry_after} detik"
-                if exc.retry_after
-                else ""
-            )
+            retry = f" dalam {exc.retry_after} detik" if exc.retry_after else ""
             error = (
                 "API jadwal sholat sedang membatasi permintaan"
                 f"{retry}. Coba lagi nanti."
@@ -453,8 +446,7 @@ class SholatCityView(SholatView):
         else:
             embed = self.cog.build_schedule_embed(schedule, day)
             self.select.placeholder = (
-                "Pilih kota lain di "
-                f"{utils.format_location_name(self.province.name)}"
+                f"Pilih kota lain di {utils.format_location_name(self.province.name)}"
             )
             await interaction.edit_original_response(
                 content=None,

@@ -101,19 +101,17 @@ def normalize_name(value: str) -> str:
     return re.sub(r"[^A-Z]", "", value)
 
 
-def build_province_index(provinces: list[dict], regencies: list[dict]) -> dict[str, str]:
-    province_names = {
-        province["id"]: province["name"] for province in provinces
-    }
+def build_province_index(
+    provinces: list[dict], regencies: list[dict]
+) -> dict[str, str]:
+    province_names = {province["id"]: province["name"] for province in provinces}
     index: dict[str, set[str]] = {}
     for regency in regencies:
         province = province_names.get(regency["province_id"])
         if province:
             index.setdefault(normalize_name(regency["name"]), set()).add(province)
     return {
-        name: next(iter(values))
-        for name, values in index.items()
-        if len(values) == 1
+        name: next(iter(values)) for name, values in index.items() if len(values) == 1
     }
 
 

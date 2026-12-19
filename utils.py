@@ -443,7 +443,9 @@ YOUTUBE_VIDEO_ID_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-MusicQueryKind = Literal["youtube", "youtube_playlist", "spotify", "spotify_playlist", "search"]
+MusicQueryKind = Literal[
+    "youtube", "youtube_playlist", "spotify", "spotify_playlist", "search"
+]
 
 
 @dataclass(frozen=True)
@@ -561,9 +563,7 @@ def parse_spotify_track_payload(payload: object) -> SpotifyTrackMetadata:
 
     duration_ms = payload.get("duration_ms")
     duration_seconds = (
-        duration_ms // 1000
-        if isinstance(duration_ms, int) and duration_ms > 0
-        else 0
+        duration_ms // 1000 if isinstance(duration_ms, int) and duration_ms > 0 else 0
     )
 
     thumbnail = ""

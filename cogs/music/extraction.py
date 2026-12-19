@@ -7,7 +7,7 @@ import logging
 import os
 import shutil
 import time
-from typing import Any, Optional
+from typing import Optional
 
 import aiohttp
 from yt_dlp import YoutubeDL
@@ -113,9 +113,7 @@ class ExtractionMixin:
                     timeout=config.MUSIC_PLAYLIST_LIST_TIMEOUT_SECONDS,
                 )
         except (DownloadError, asyncio.TimeoutError):
-            log.warning(
-                "Gagal ambil daftar playlist YouTube: %s", playlist_id
-            )
+            log.warning("Gagal ambil daftar playlist YouTube: %s", playlist_id)
             return [], 0
         except Exception:
             log.exception(
@@ -317,9 +315,7 @@ class ExtractionMixin:
                 auth=aiohttp.BasicAuth(*credentials),
             ) as response:
                 if response.status != 200:
-                    log.warning(
-                        "Spotify token gagal: HTTP %d", response.status
-                    )
+                    log.warning("Spotify token gagal: HTTP %d", response.status)
                     return None
                 payload = await response.json()
         except (aiohttp.ClientError, asyncio.TimeoutError):
@@ -386,9 +382,7 @@ class ExtractionMixin:
                     if response.status == 200:
                         payload = await response.json()
                         return utils.parse_spotify_track_payload(payload)
-                    log.warning(
-                        "Spotify Web API gagal: HTTP %d", response.status
-                    )
+                    log.warning("Spotify Web API gagal: HTTP %d", response.status)
             except (aiohttp.ClientError, asyncio.TimeoutError):
                 log.exception("Gagal mengambil metadata Spotify Web API")
             except ValueError:
@@ -489,14 +483,11 @@ class ExtractionMixin:
         if player.prefetch_task and not player.prefetch_task.done():
             return
         if not any(
-            not track.is_resolved and not track.resolve_failed
-            for track in player.queue
+            not track.is_resolved and not track.resolve_failed for track in player.queue
         ):
             return
 
-        player.prefetch_task = asyncio.create_task(
-            self._prefetch_worker(player)
-        )
+        player.prefetch_task = asyncio.create_task(self._prefetch_worker(player))
 
     async def _prefetch_worker(self, player: MusicPlayer) -> None:
         """Siapkan track-track terdepan secara sekuensial."""
@@ -510,15 +501,11 @@ class ExtractionMixin:
                 ]
                 if not window:
                     return
-                await asyncio.shield(
-                    self.resolve_pending(player, window[0])
-                )
+                await asyncio.shield(self.resolve_pending(player, window[0]))
         except asyncio.CancelledError:
             pass
         except Exception:
-            log.exception(
-                "Prefetch gagal di guild %d", player.guild_id
-            )
+            log.exception("Prefetch gagal di guild %d", player.guild_id)
         finally:
             if player.prefetch_task is current:
                 player.prefetch_task = None

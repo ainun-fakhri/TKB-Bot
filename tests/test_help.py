@@ -111,10 +111,7 @@ def test_resolve_help_entry_matches_name_alias_and_prefix() -> None:
 
     assert utils.resolve_help_entry("quote", entries)[0] == entries[0]
     assert utils.resolve_help_entry("QO", entries)[0] == entries[0]
-    assert (
-        utils.resolve_help_entry(">quote", entries, prefixes=(">",))[0]
-        == entries[0]
-    )
+    assert utils.resolve_help_entry(">quote", entries, prefixes=(">",))[0] == entries[0]
     assert utils.resolve_help_entry(" Qo ", entries)[0] == entries[0]
 
 

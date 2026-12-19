@@ -20,7 +20,7 @@ QUEUE_PAGE_SIZE = 10
 
 class MusicQueueView(discord.ui.View):
     """Navigasi halaman antrean musik dengan 4 tombol."""
-    
+
     def __init__(
         self,
         *,
@@ -35,42 +35,40 @@ class MusicQueueView(discord.ui.View):
         self.page = 0
         self.message: discord.Message | None = None
         self._sync_buttons()
-    
+
     def attach_message(self, message: discord.Message) -> None:
         self.message = message
-    
+
     def _get_total_pages(self) -> int:
         """Hitung total halaman berdasarkan panjang antrean."""
         if not self.player.queue:
             return 1
         return (len(self.player.queue) + QUEUE_PAGE_SIZE - 1) // QUEUE_PAGE_SIZE
-    
+
     def _build_queue_embed(self) -> discord.Embed:
         """Buat embed antrean untuk halaman saat ini."""
         total_pages = self._get_total_pages()
         start_idx = self.page * QUEUE_PAGE_SIZE
         end_idx = start_idx + QUEUE_PAGE_SIZE
-        
+
         tracks = self.player.queue[start_idx:end_idx]
-        
+
         lines = []
         for i, track in enumerate(tracks, start=start_idx + 1):
             lines.append(
                 f"{i}. {track.title} - {track.uploader} ({track.duration_text})"
             )
-        
+
         description = "\n".join(lines) if lines else "(kosong)"
-        
+
         embed = discord.Embed(
             title=f"\U0001f4cb Antrean ({len(self.player.queue)} track)",
             description=description,
             colour=EMBED_COLOUR,
         )
-        embed.set_footer(
-            text=f"Halaman {self.page + 1}/{total_pages}"
-        )
+        embed.set_footer(text=f"Halaman {self.page + 1}/{total_pages}")
         return embed
-    
+
     def _sync_buttons(self) -> None:
         """Update status tombol berdasarkan posisi halaman."""
         total_pages = self._get_total_pages()
@@ -78,7 +76,7 @@ class MusicQueueView(discord.ui.View):
         self.previous.disabled = self.page == 0
         self.next.disabled = self.page >= total_pages - 1
         self.last.disabled = self.page >= total_pages - 1
-    
+
     async def _show(self, interaction: discord.Interaction) -> None:
         """Update embed dan button di pesan."""
         self._sync_buttons()
@@ -87,7 +85,7 @@ class MusicQueueView(discord.ui.View):
             await interaction.response.edit_message(embed=embed, view=self)
         except discord.HTTPException:
             log.exception("Gagal memperbarui halaman antrean")
-    
+
     @discord.ui.button(label="⏪", style=discord.ButtonStyle.secondary)
     async def first(
         self,
@@ -96,7 +94,7 @@ class MusicQueueView(discord.ui.View):
     ) -> None:
         self.page = 0
         await self._show(interaction)
-    
+
     @discord.ui.button(label="◀\ufe0f", style=discord.ButtonStyle.secondary)
     async def previous(
         self,
@@ -105,7 +103,7 @@ class MusicQueueView(discord.ui.View):
     ) -> None:
         self.page = max(0, self.page - 1)
         await self._show(interaction)
-    
+
     @discord.ui.button(label="▶\ufe0f", style=discord.ButtonStyle.secondary)
     async def next(
         self,
@@ -115,7 +113,7 @@ class MusicQueueView(discord.ui.View):
         total_pages = self._get_total_pages()
         self.page = min(total_pages - 1, self.page + 1)
         await self._show(interaction)
-    
+
     @discord.ui.button(label="⏩", style=discord.ButtonStyle.secondary)
     async def last(
         self,
@@ -125,7 +123,7 @@ class MusicQueueView(discord.ui.View):
         total_pages = self._get_total_pages()
         self.page = total_pages - 1
         await self._show(interaction)
-    
+
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.author_id:
             await interaction.response.send_message(
@@ -134,7 +132,7 @@ class MusicQueueView(discord.ui.View):
             )
             return False
         return True
-    
+
     async def on_timeout(self) -> None:
         if self.message is not None:
             try:
@@ -195,13 +193,13 @@ class QueueMixin:
                     else "Tidak ada antrian"
                 )
             return
-        
+
         view = MusicQueueView(
             author_id=ctx.author.id,
             player=player,
             prefix=ctx.prefix or config.PREFIX,
         )
-        
+
         embed = view._build_queue_embed()
         message = await ctx.send(embed=embed, view=view)
         view.attach_message(message)
@@ -244,24 +242,24 @@ class QueueMixin:
         if ctx.guild is None:
             await ctx.send("\u274c Command musik hanya bisa dipakai di server.")
             return
-        
+
         player = self.get_player(ctx.guild)
         player.refresh_state()
-        
+
         if not player.queue:
             await ctx.send("\u274c Antrean kosong.")
             return
-        
+
         # Validasi posisi (user input adalah 1-indexed)
         if position < 1 or position > len(player.queue):
             await ctx.send(
                 f"\u274c Nomor antrean harus antara 1 dan {len(player.queue)}."
             )
             return
-        
+
         # Convert ke 0-indexed
         removed_track = player.queue.pop(position - 1)
-        
+
         await ctx.send(
             f"\u2705 Lagu dihapus: **{removed_track.title}** - {removed_track.uploader}"
         )

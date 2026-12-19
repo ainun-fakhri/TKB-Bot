@@ -22,10 +22,7 @@ class VoiceMixin:
     @staticmethod
     def ffmpeg_before_options(track: Track) -> str:
         """Ops ffmpeg sebelum input, termasuk User-Agent dari yt-dlp."""
-        options = (
-            "-nostdin -reconnect 1 -reconnect_streamed 1 "
-            "-reconnect_delay_max 5"
-        )
+        options = "-nostdin -reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5"
         user_agent = track.http_headers.get("User-Agent")
         if user_agent:
             options += f" -user_agent {shlex.quote(user_agent)}"
@@ -60,9 +57,7 @@ class VoiceMixin:
 
         if voice is not None and not voice.is_connected():
             if self._voice_state_name(voice) == "disconnected":
-                log.warning(
-                    "Membuang voice client basi di guild %d", player.guild_id
-                )
+                log.warning("Membuang voice client basi di guild %d", player.guild_id)
                 await self._force_disconnect(voice)
                 voice = None
             else:
@@ -267,11 +262,7 @@ class VoiceMixin:
         interrupted = player.handle_disconnect()
         target = player.last_text_channel
 
-        if (
-            interrupted is None
-            and not player.queue
-            and player.preparing is None
-        ):
+        if interrupted is None and not player.queue and player.preparing is None:
             player.reset_autoplay()
             await self._notify(target, "\u26a0\ufe0f Koneksi voice terputus.")
             return
@@ -301,10 +292,7 @@ class VoiceMixin:
             return
 
         if not getattr(member, "bot", False):
-            if (
-                after.channel is not None
-                and after.channel.id == bot_channel.id
-            ):
+            if after.channel is not None and after.channel.id == bot_channel.id:
                 player.cancel_empty_disconnect()
 
         if (
@@ -324,11 +312,6 @@ class VoiceMixin:
             before.channel is not None
             and before.channel.id == bot_channel.id
             and (after.channel is None or after.channel.id != bot_channel.id)
-        )
-        joined_bot_channel = (
-            after.channel is not None
-            and after.channel.id == bot_channel.id
-            and (before.channel is None or before.channel.id != bot_channel.id)
         )
 
         # Requester left: close vote without skipping
@@ -381,9 +364,7 @@ class VoiceMixin:
         for attempt in range(1, config.MUSIC_VOICE_RECONNECT_ATTEMPTS + 1):
             if not player.queue and player.preparing is None:
                 return
-            await asyncio.sleep(
-                config.MUSIC_VOICE_RECONNECT_BACKOFF_SECONDS * attempt
-            )
+            await asyncio.sleep(config.MUSIC_VOICE_RECONNECT_BACKOFF_SECONDS * attempt)
             try:
                 await self._ensure_voice_client(guild, player, channel)
             except Exception:
@@ -395,9 +376,7 @@ class VoiceMixin:
                 )
                 continue
 
-            log.info(
-                "Voice tersambung kembali di guild %d", player.guild_id
-            )
+            log.info("Voice tersambung kembali di guild %d", player.guild_id)
             await self._notify(target, "\U0001f50a Koneksi voice tersambung kembali.")
             if target is not None:
                 await self.play_next(player, target)

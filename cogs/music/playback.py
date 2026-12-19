@@ -55,9 +55,7 @@ class PlaybackMixin:
                 if token != player.playback_token:
                     added_ids = {id(track) for track in added}
                     player.queue[:] = [
-                        track
-                        for track in player.queue
-                        if id(track) not in added_ids
+                        track for track in player.queue if id(track) not in added_ids
                     ]
                     return
                 if not added:
@@ -101,9 +99,7 @@ class PlaybackMixin:
 
                 if resolved is None or not resolved.is_resolved:
                     player.current = None
-                    player.remember_played(
-                        utils.youtube_video_id(track.webpage_url)
-                    )
+                    player.remember_played(utils.youtube_video_id(track.webpage_url))
                     await channel.send(
                         f"\u26a0\ufe0f Lewati **{track.title}**: tidak tersedia."
                     )
@@ -117,9 +113,7 @@ class PlaybackMixin:
                 player.current = None
                 player.is_playing = False
                 player.is_paused = False
-                player.remember_played(
-                    utils.youtube_video_id(track.webpage_url)
-                )
+                player.remember_played(utils.youtube_video_id(track.webpage_url))
                 await channel.send(
                     "\u26a0\ufe0f Lewati "
                     f"**{track.title}**: terlalu panjang "
@@ -159,9 +153,9 @@ class PlaybackMixin:
                 player.is_paused = False
 
                 def after_play(error: Optional[Exception]) -> None:
-                    stderr_text = stderr_buffer.getvalue().decode(
-                        errors="replace"
-                    ).strip()
+                    stderr_text = (
+                        stderr_buffer.getvalue().decode(errors="replace").strip()
+                    )
                     failed = self._is_playback_failure(error, stderr_text)
                     if failed:
                         log.error(
@@ -169,16 +163,13 @@ class PlaybackMixin:
                             player.guild_id,
                             track.title,
                             error or "ffmpeg gagal membuka stream",
-                            f" | ffmpeg: {stderr_text[-500:]}"
-                            if stderr_text
-                            else "",
+                            f" | ffmpeg: {stderr_text[-500:]}" if stderr_text else "",
                         )
                     try:
                         if failed and not track.stream_retried:
                             track.stream_retried = True
                             log.info(
-                                "Mencoba ulang '%s' dengan URL stream baru "
-                                "di guild %d",
+                                "Mencoba ulang '%s' dengan URL stream baru di guild %d",
                                 track.title,
                                 player.guild_id,
                             )
@@ -196,17 +187,14 @@ class PlaybackMixin:
                                 ),
                             )
                         else:
-                            coro = self._on_track_finished(
-                                player, token, channel
-                            )
+                            coro = self._on_track_finished(player, token, channel)
                         asyncio.run_coroutine_threadsafe(
                             coro,
                             self.client.loop,
                         )
                     except RuntimeError:
                         log.debug(
-                            "Event loop sudah berhenti; "
-                            "abaikan callback playback"
+                            "Event loop sudah berhenti; abaikan callback playback"
                         )
 
                 player.voice_client.play(source, after=after_play)
@@ -230,15 +218,11 @@ class PlaybackMixin:
                     embed.add_field(
                         name="Durasi", value=track.duration_text, inline=True
                     )
-                    embed.add_field(
-                        name="Uploader", value=track.uploader, inline=True
-                    )
+                    embed.add_field(name="Uploader", value=track.uploader, inline=True)
                     embed.add_field(
                         name="Antrean",
                         value=(
-                            f"{len(player.queue)} track"
-                            if player.queue
-                            else "kosong"
+                            f"{len(player.queue)} track" if player.queue else "kosong"
                         ),
                         inline=True,
                     )
@@ -319,7 +303,10 @@ class PlaybackMixin:
         player.current = None
         await self.play_next(player, channel)
 
-    @commands.command(help="Putar lagu dari judul, link YouTube, link Spotify, atau playlist YouTube/Spotify", aliases=["p"])
+    @commands.command(
+        help="Putar lagu dari judul, link YouTube, link Spotify, atau playlist YouTube/Spotify",
+        aliases=["p"],
+    )
     @commands.cooldown(1, 3, commands.BucketType.guild)
     async def play(
         self,
@@ -328,7 +315,9 @@ class PlaybackMixin:
         query: str,
     ) -> None:
         if not query or not query.strip():
-            await ctx.send("\u274c Masukkan judul lagu, link YouTube, link Spotify, atau link playlist.")
+            await ctx.send(
+                "\u274c Masukkan judul lagu, link YouTube, link Spotify, atau link playlist."
+            )
             return
 
         if ctx.guild is None:
@@ -359,14 +348,10 @@ class PlaybackMixin:
         try:
             # Handle playlist
             if music_query.kind == "youtube_playlist":
-                await self._play_youtube_playlist(
-                    ctx, player, music_query.playlist_id
-                )
+                await self._play_youtube_playlist(ctx, player, music_query.playlist_id)
                 return
             elif music_query.kind == "spotify_playlist":
-                await self._play_spotify_playlist(
-                    ctx, player, music_query.playlist_id
-                )
+                await self._play_spotify_playlist(ctx, player, music_query.playlist_id)
                 return
 
             # Handle single track
@@ -396,11 +381,7 @@ class PlaybackMixin:
                 await ctx.send(f"\u274c {str(e)}")
                 return
 
-            if (
-                player.is_playing
-                or player.is_paused
-                or player.preparing is not None
-            ):
+            if player.is_playing or player.is_paused or player.preparing is not None:
                 embed = discord.Embed(
                     title="\u2705 Ditambahkan ke antrean",
                     description=f"[{track.title}]({track.display_url})",
@@ -437,14 +418,10 @@ class PlaybackMixin:
         tracks: list[Track] = []
         skipped = 0
         for attempt in range(1, 3):
-            tracks, skipped = await self.fetch_youtube_playlist(
-                playlist_id, remaining
-            )
+            tracks, skipped = await self.fetch_youtube_playlist(playlist_id, remaining)
             if tracks or attempt >= 2:
                 break
-            log.warning(
-                "Retry ambil playlist YouTube (attempt %d/2)", attempt
-            )
+            log.warning("Retry ambil playlist YouTube (attempt %d/2)", attempt)
             await asyncio.sleep(2)
 
         if not tracks:
@@ -470,14 +447,11 @@ class PlaybackMixin:
         embed = discord.Embed(
             title="\u2705 Playlist ditambahkan",
             description=(
-                f"[{playlist_id}]"
-                f"(https://youtube.com/playlist?list={playlist_id})"
+                f"[{playlist_id}](https://youtube.com/playlist?list={playlist_id})"
             ),
             colour=EMBED_COLOUR,
         )
-        embed.add_field(
-            name="Track ditambahkan", value=str(added), inline=True
-        )
+        embed.add_field(name="Track ditambahkan", value=str(added), inline=True)
         embed.add_field(
             name="Antrean",
             value=f"{len(player.queue)} / {config.MUSIC_MAX_QUEUE}",
@@ -492,11 +466,7 @@ class PlaybackMixin:
             )
         await ctx.send(embed=embed)
 
-        if (
-            player.is_playing
-            or player.is_paused
-            or player.preparing is not None
-        ):
+        if player.is_playing or player.is_paused or player.preparing is not None:
             self.schedule_prefetch(player)
         else:
             await self.play_next(player, ctx.channel)
@@ -526,9 +496,7 @@ class PlaybackMixin:
             )
             if metadata_list or attempt >= 2:
                 break
-            log.warning(
-                "Retry ambil playlist Spotify (attempt %d/2)", attempt
-            )
+            log.warning("Retry ambil playlist Spotify (attempt %d/2)", attempt)
             await asyncio.sleep(2)
 
         if not metadata_list:
@@ -538,10 +506,7 @@ class PlaybackMixin:
             )
             return
 
-        tracks = [
-            track_from_spotify_metadata(metadata)
-            for metadata in metadata_list
-        ]
+        tracks = [track_from_spotify_metadata(metadata) for metadata in metadata_list]
         tracks = [
             track
             for track in tracks
@@ -569,9 +534,7 @@ class PlaybackMixin:
             description=f"Spotify Playlist: {playlist_id}",
             colour=EMBED_COLOUR,
         )
-        embed.add_field(
-            name="Track ditambahkan", value=str(added), inline=True
-        )
+        embed.add_field(name="Track ditambahkan", value=str(added), inline=True)
         embed.add_field(
             name="Antrean",
             value=f"{len(player.queue)} / {config.MUSIC_MAX_QUEUE}",
@@ -586,11 +549,7 @@ class PlaybackMixin:
             )
         await ctx.send(embed=embed)
 
-        if (
-            player.is_playing
-            or player.is_paused
-            or player.preparing is not None
-        ):
+        if player.is_playing or player.is_paused or player.preparing is not None:
             self.schedule_prefetch(player)
         else:
             await self.play_next(player, ctx.channel)
@@ -622,10 +581,7 @@ class PlaybackMixin:
         player = self.get_player(ctx.guild)
         player.refresh_state()
         if not (
-            player.is_playing
-            or player.is_paused
-            or player.current
-            or player.preparing
+            player.is_playing or player.is_paused or player.current or player.preparing
         ):
             await ctx.send("\u274c Tidak ada lagu yang diputar.")
             return

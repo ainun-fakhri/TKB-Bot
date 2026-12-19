@@ -72,9 +72,7 @@ class AutoplayMixin:
         if video_id:
             return video_id
 
-        query_text = " ".join(
-            part for part in (track.title, track.uploader) if part
-        )
+        query_text = " ".join(part for part in (track.title, track.uploader) if part)
         query = f"ytsearch1: {query_text}"
         options = {
             **YDL_BASE_OPTIONS,
@@ -93,9 +91,7 @@ class AutoplayMixin:
                     timeout=config.MUSIC_PLAYLIST_LIST_TIMEOUT_SECONDS,
                 )
         except (DownloadError, asyncio.TimeoutError):
-            log.warning(
-                "Gagal mencari seed autoplay untuk '%s'", track.title
-            )
+            log.warning("Gagal mencari seed autoplay untuk '%s'", track.title)
             return ""
         except Exception:
             log.exception(
@@ -117,9 +113,7 @@ class AutoplayMixin:
         if not seed_id:
             return []
 
-        mix_url = (
-            f"https://www.youtube.com/watch?v={seed_id}&list=RD{seed_id}"
-        )
+        mix_url = f"https://www.youtube.com/watch?v={seed_id}&list=RD{seed_id}"
         options = {
             **YDL_BASE_OPTIONS,
             "noplaylist": False,
@@ -142,9 +136,7 @@ class AutoplayMixin:
             log.warning("Gagal ambil mix autoplay untuk seed %s", seed_id)
             return []
         except Exception:
-            log.exception(
-                "Error tak terduga saat ambil mix autoplay: %s", seed_id
-            )
+            log.exception("Error tak terduga saat ambil mix autoplay: %s", seed_id)
             return []
 
         if not isinstance(info, dict):
@@ -180,8 +172,7 @@ class AutoplayMixin:
             return []
 
         known = set(player.played_ids) | {
-            utils.youtube_video_id(track.webpage_url)
-            for track in player.queue
+            utils.youtube_video_id(track.webpage_url) for track in player.queue
         }
         known.discard("")
         batch = min(config.MUSIC_AUTOPLAY_BATCH, remaining)

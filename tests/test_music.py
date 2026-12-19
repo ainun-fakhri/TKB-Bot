@@ -155,7 +155,9 @@ def test_parse_spotify_track_payload_without_id_leaves_track_id_empty() -> None:
     assert metadata.track_id == ""
 
 
-def test_parse_spotify_track_payload_joins_artists_and_tolerates_missing_image() -> None:
+def test_parse_spotify_track_payload_joins_artists_and_tolerates_missing_image() -> (
+    None
+):
     metadata = utils.parse_spotify_track_payload(
         {
             "name": "Lagu",
@@ -281,9 +283,7 @@ def test_insert_request_goes_to_front_when_queue_has_only_autoplay() -> None:
 
 def test_insert_request_raises_when_queue_is_full() -> None:
     player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
-    player.queue.extend(
-        Track(title=f"t{i}") for i in range(config.MUSIC_MAX_QUEUE)
-    )
+    player.queue.extend(Track(title=f"t{i}") for i in range(config.MUSIC_MAX_QUEUE))
 
     with pytest.raises(ValueError):
         player.insert_request(Track(title="baru"))
@@ -1369,9 +1369,7 @@ def test_fetch_autoplay_mix_returns_empty_on_failure(
             return fake_extract
 
         for error in (DownloadError("gagal"), asyncio.TimeoutError()):
-            monkeypatch.setattr(
-                "cogs.music.YoutubeDL.extract_info", failing(error)
-            )
+            monkeypatch.setattr("cogs.music.YoutubeDL.extract_info", failing(error))
             assert await cog.fetch_autoplay_mix("seed0000001") == []
 
     asyncio.run(run())
@@ -1537,7 +1535,9 @@ def test_leave_disconnects_when_user_in_same_voice_channel() -> None:
 # --- Disconnect otomatis saat voice channel hanya berisi bot ----------------
 
 
-def test_voice_state_update_schedules_empty_disconnect_after_last_human_leaves() -> None:
+def test_voice_state_update_schedules_empty_disconnect_after_last_human_leaves() -> (
+    None
+):
     async def run() -> None:
         guild, channel, cog, player = _leave_setup()
         channel.members = []
@@ -1593,9 +1593,7 @@ def test_empty_disconnect_countdown_disconnects_when_channel_has_no_humans(
     async def run() -> None:
         guild, channel, cog, player = _leave_setup()
         channel.members = [SimpleNamespace(bot=True)]
-        monkeypatch.setattr(
-            config, "MUSIC_EMPTY_CHANNEL_DISCONNECT_SECONDS", 0.0
-        )
+        monkeypatch.setattr(config, "MUSIC_EMPTY_CHANNEL_DISCONNECT_SECONDS", 0.0)
 
         await player._empty_disconnect_countdown(channel.id)
 
@@ -1611,9 +1609,7 @@ def test_empty_disconnect_countdown_keeps_bot_when_human_present(
     async def run() -> None:
         guild, channel, cog, player = _leave_setup()
         channel.members = [SimpleNamespace(bot=False)]
-        monkeypatch.setattr(
-            config, "MUSIC_EMPTY_CHANNEL_DISCONNECT_SECONDS", 0.0
-        )
+        monkeypatch.setattr(config, "MUSIC_EMPTY_CHANNEL_DISCONNECT_SECONDS", 0.0)
 
         await player._empty_disconnect_countdown(channel.id)
 
@@ -1633,9 +1629,7 @@ def test_idle_disconnect_countdown_disconnects_after_timeout(
         guild, channel, cog, player = _leave_setup()
         player.is_playing = False
         player.last_text_channel = FakeTextChannel()
-        monkeypatch.setattr(
-            config, "MUSIC_IDLE_DISCONNECT_SECONDS", 0.0
-        )
+        monkeypatch.setattr(config, "MUSIC_IDLE_DISCONNECT_SECONDS", 0.0)
 
         player.schedule_idle_disconnect()
         assert player.idle_task is not None
@@ -2203,9 +2197,7 @@ def test_play_next_schedules_prefetch_after_start(
         player.voice_client = FakeVoiceClient(channel)
         player.queue.append(_track("Lagu"))
         scheduled = []
-        monkeypatch.setattr(
-            cog, "schedule_prefetch", lambda p: scheduled.append(p)
-        )
+        monkeypatch.setattr(cog, "schedule_prefetch", lambda p: scheduled.append(p))
 
         await cog.play_next(player, FakeTextChannel())
 
@@ -2253,9 +2245,7 @@ def test_autoplay_refill_adds_two_tracks_and_continues(
 
         assert player.current.title == "Rekomendasi 1"
         assert [track.title for track in player.queue] == ["Rekomendasi 2"]
-        assert not any(
-            "lagu rekomendasi ditambahkan" in str(m) for m in text.messages
-        )
+        assert not any("lagu rekomendasi ditambahkan" in str(m) for m in text.messages)
 
     asyncio.run(run())
 
@@ -2496,9 +2486,7 @@ def test_autoplay_failed_track_is_not_retried(
 
         await asyncio.wait_for(cog.play_next(player, text), timeout=1)
 
-        assert sum(
-            "tidak menemukan rekomendasi" in str(m) for m in text.messages
-        ) == 1
+        assert sum("tidak menemukan rekomendasi" in str(m) for m in text.messages) == 1
         assert player.idle_task is not None
 
     asyncio.run(run())
@@ -2761,7 +2749,9 @@ def test_play_youtube_playlist_enqueues_lazy_tracks_without_resolving(
         assert resolved_calls == []
         assert started == [ctx.channel]
         embed = ctx.channel.messages[-1]
-        assert any(field.name == "Dilewati" and field.value == "2" for field in embed.fields)
+        assert any(
+            field.name == "Dilewati" and field.value == "2" for field in embed.fields
+        )
 
     asyncio.run(run())
 
@@ -2773,12 +2763,8 @@ def test_play_spotify_playlist_builds_lazy_tracks_without_resolving(
         _, channel, ctx, cog, player = _voice_setup()
         player.voice_client = FakeVoiceClient(channel)
         metadata = [
-            utils.SpotifyTrackMetadata(
-                title="A", artist="Artis", track_id="id1"
-            ),
-            utils.SpotifyTrackMetadata(
-                title="B", artist="Artis", track_id="id2"
-            ),
+            utils.SpotifyTrackMetadata(title="A", artist="Artis", track_id="id1"),
+            utils.SpotifyTrackMetadata(title="B", artist="Artis", track_id="id2"),
         ]
         resolved_calls = []
         started = []
@@ -2806,7 +2792,9 @@ def test_play_spotify_playlist_builds_lazy_tracks_without_resolving(
         assert resolved_calls == []
         assert started == [ctx.channel]
         embed = ctx.channel.messages[-1]
-        assert any(field.name == "Dilewati" and field.value == "1" for field in embed.fields)
+        assert any(
+            field.name == "Dilewati" and field.value == "1" for field in embed.fields
+        )
 
     asyncio.run(run())
 
@@ -2911,9 +2899,7 @@ def test_extract_spotify_playlist_advances_offset_by_returned_items(
             "next": "https://api.spotify.com/next",
         }
         valid_page = {
-            "items": [
-                _spotify_item(f"Lagu{index}", 180_000) for index in range(5)
-            ],
+            "items": [_spotify_item(f"Lagu{index}", 180_000) for index in range(5)],
             "next": None,
         }
         session = _FakeSpotifySession({0: long_page, 10: valid_page})
@@ -2946,9 +2932,7 @@ def test_stop_during_resolve_does_not_start_audio(
         cog.players[ctx.guild.id] = player
         voice = FakeVoiceClient(channel)
         player.voice_client = voice
-        pending = Track(
-            title="A", query=utils.MusicQuery(kind="search", value="a")
-        )
+        pending = Track(title="A", query=utils.MusicQuery(kind="search", value="a"))
         player.queue.extend([pending, _track("B")])
         started = asyncio.Event()
         release = asyncio.Event()
@@ -2980,9 +2964,7 @@ def test_disconnect_during_resolve_requeues_track_once(
         _, channel, _, cog, player = _voice_setup()
         voice = FakeVoiceClient(channel)
         player.voice_client = voice
-        pending = Track(
-            title="A", query=utils.MusicQuery(kind="search", value="a")
-        )
+        pending = Track(title="A", query=utils.MusicQuery(kind="search", value="a"))
         player.queue.extend([pending, _track("B")])
         started = asyncio.Event()
         release = asyncio.Event()
@@ -2994,9 +2976,7 @@ def test_disconnect_during_resolve_requeues_track_once(
 
         monkeypatch.setattr(cog, "resolve_pending", fake_resolve)
 
-        playback = asyncio.create_task(
-            cog.play_next(player, FakeTextChannel())
-        )
+        playback = asyncio.create_task(cog.play_next(player, FakeTextChannel()))
         await started.wait()
         interrupted = player.handle_disconnect()
         release.set()
@@ -3027,9 +3007,7 @@ def test_play_next_skips_track_that_stays_unresolved(
         _, channel, _, cog, player = _voice_setup()
         voice = FakeVoiceClient(channel)
         player.voice_client = voice
-        pending = Track(
-            title="A", query=utils.MusicQuery(kind="search", value="a")
-        )
+        pending = Track(title="A", query=utils.MusicQuery(kind="search", value="a"))
         player.queue.append(pending)
         text = FakeTextChannel()
 
@@ -3247,7 +3225,9 @@ def test_skip_rejects_user_outside_bot_voice_channel(
 
         assert player.skip_vote is None
         assert player.voice_client.stop_calls == 0
-        assert any("voice channel yang sama" in str(msg) for msg in ctx.channel.messages)
+        assert any(
+            "voice channel yang sama" in str(msg) for msg in ctx.channel.messages
+        )
 
     asyncio.run(run())
 
@@ -3471,7 +3451,6 @@ def test_play_next_closes_active_vote(
         await cog._submit_skip_vote(player, track, ctx.channel, 100)
         vote = player.skip_vote
         player.voice_client.playing = False
-        called = []
 
         async def fake_resolve(p, t):
             return t
@@ -3591,7 +3570,13 @@ def test_member_leave_prunes_votes_and_recomputes_quorum(
         track = _track("A")
         track.requester_id = 200
         player.current = track
-        channel.members = [_member(100), _member(200), _member(300), _member(400), _member(500)]
+        channel.members = [
+            _member(100),
+            _member(200),
+            _member(300),
+            _member(400),
+            _member(500),
+        ]
         voice = FakeVoiceClient(channel)
         voice.playing = True
         player.voice_client = voice

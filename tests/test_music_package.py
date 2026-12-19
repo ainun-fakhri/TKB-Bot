@@ -3,8 +3,8 @@
 import asyncio
 
 import config
-from cogs.music import Music
 import main
+from cogs.music import Music
 
 
 def test_main_load_supports_modules_packages_and_skips_private(
@@ -38,10 +38,7 @@ def test_main_load_supports_modules_packages_and_skips_private(
 def test_music_cog_registers_commands_aliases_and_listener() -> None:
     cog = Music(client=None)  # type: ignore[arg-type]
 
-    commands = {
-        command.name: sorted(command.aliases)
-        for command in cog.get_commands()
-    }
+    commands = {command.name: sorted(command.aliases) for command in cog.get_commands()}
     assert commands == {
         "autoplay": ["ap"],
         "forceskip": ["fs"],
@@ -58,8 +55,6 @@ def test_music_cog_registers_commands_aliases_and_listener() -> None:
         "stop": [],
         "volume": ["vol"],
     }
-    assert "on_voice_state_update" in {
-        name for name, _ in cog.__cog_listeners__
-    }
+    assert "on_voice_state_update" in {name for name, _ in cog.__cog_listeners__}
     assert Music.__cog_name__ == "Music"
     assert config.HELP_CATEGORY_NAMES[Music.__cog_name__] == "Musik"

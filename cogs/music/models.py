@@ -12,8 +12,10 @@ import config
 import utils
 
 if TYPE_CHECKING:
-    from cogs.music.skip_vote import SkipVoteView
+    import discord
+
     from cogs.music.cog import Music
+    from cogs.music.skip_vote import SkipVoteView
 
 log = logging.getLogger("tkb-bot.music")
 
@@ -75,9 +77,7 @@ class MusicPlayer:
     connect_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
     playback_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
     prefetch_task: Optional[asyncio.Task] = field(default=None, repr=False)
-    resolve_tasks: dict[int, asyncio.Task] = field(
-        default_factory=dict, repr=False
-    )
+    resolve_tasks: dict[int, asyncio.Task] = field(default_factory=dict, repr=False)
     preparing: Optional[Track] = None
     drop_prepared_track: bool = False
     skip_vote: Optional[SkipVoteView] = None
@@ -231,9 +231,7 @@ class MusicPlayer:
     def schedule_idle_disconnect(self) -> None:
         """Jadwalkan disconnect otomatis jika tidak ada yang bermain."""
         self.cancel_idle_disconnect()
-        self.idle_task = asyncio.create_task(
-            self._idle_disconnect_countdown()
-        )
+        self.idle_task = asyncio.create_task(self._idle_disconnect_countdown())
 
     def schedule_idle_disconnect_if_idle(self) -> None:
         """Jadwalkan idle disconnect bila terhubung tanpa lagu/antrean."""

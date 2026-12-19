@@ -21,7 +21,7 @@ EMBED_COLOUR = discord.Color.from_rgb(0, 230, 64)
 
 class HelpCategorySelect(discord.ui.Select):
     """Dropdown untuk memilih kategori help."""
-    
+
     def __init__(
         self,
         *,
@@ -54,32 +54,31 @@ class HelpCategorySelect(discord.ui.Select):
         self.message: discord.Message | None = None
         self.current_category: str | None = None
         self.current_page: int = 0
-        
+
     def attach_message(self, message: discord.Message) -> None:
         self.message = message
-    
+
     async def callback(self, interaction: discord.Interaction) -> None:
         if interaction.user.id != self.author_id:
             await interaction.response.send_message(
-                f"Command ini bukan milik Anda. "
-                f"Jalankan `{self.prefix}help` sendiri.",
+                f"Command ini bukan milik Anda. Jalankan `{self.prefix}help` sendiri.",
                 ephemeral=True,
             )
             return
-        
+
         self.current_category = self.values[0]
         self.current_page = 0
-        
+
         group = self.groups[self.current_category]
         pages = utils.build_help_pages((group,), config.HELP_PAGE_SIZE)
-        
+
         if not pages:
             await interaction.response.send_message(
                 "Tidak ada command di kategori ini.",
                 ephemeral=True,
             )
             return
-        
+
         embed = build_overview_embed(
             pages[0],
             page_index=0,
@@ -87,7 +86,7 @@ class HelpCategorySelect(discord.ui.Select):
             command_count=len(group.entries),
             prefix=self.prefix,
         )
-        
+
         view = HelpCategoryView(
             cog=self.cog,
             author_id=self.author_id,
@@ -96,7 +95,7 @@ class HelpCategorySelect(discord.ui.Select):
             category_select=self,
         )
         self.cog.register_view(view)
-        
+
         try:
             await interaction.response.edit_message(embed=embed, view=view)
         except discord.HTTPException:
@@ -105,7 +104,7 @@ class HelpCategorySelect(discord.ui.Select):
 
 class HelpCategoryView(discord.ui.View):
     """Navigasi halaman help untuk kategori yang dipilih."""
-    
+
     def __init__(
         self,
         *,
@@ -125,10 +124,10 @@ class HelpCategoryView(discord.ui.View):
         self.message: discord.Message | None = None
         self.add_item(category_select)
         self._sync_buttons()
-    
+
     def attach_message(self, message: discord.Message) -> None:
         self.message = message
-    
+
     async def _show(self, interaction: discord.Interaction) -> None:
         self._sync_buttons()
         embed = build_overview_embed(
@@ -142,11 +141,11 @@ class HelpCategoryView(discord.ui.View):
             await interaction.response.edit_message(embed=embed, view=self)
         except discord.HTTPException:
             log.exception("Gagal memperbarui halaman help")
-    
+
     def _sync_buttons(self) -> None:
         self.previous.disabled = self.page <= 0
         self.next.disabled = self.page >= len(self.pages) - 1
-    
+
     @discord.ui.button(label="◀\ufe0f Sebelumnya", style=discord.ButtonStyle.secondary)
     async def previous(
         self,
@@ -155,7 +154,7 @@ class HelpCategoryView(discord.ui.View):
     ) -> None:
         self.page = max(0, self.page - 1)
         await self._show(interaction)
-    
+
     @discord.ui.button(label="Berikutnya ▶\ufe0f", style=discord.ButtonStyle.secondary)
     async def next(
         self,
@@ -164,17 +163,16 @@ class HelpCategoryView(discord.ui.View):
     ) -> None:
         self.page = min(len(self.pages) - 1, self.page + 1)
         await self._show(interaction)
-    
+
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.author_id:
             await interaction.response.send_message(
-                f"Command ini bukan milik Anda. "
-                f"Jalankan `{self.prefix}help` sendiri.",
+                f"Command ini bukan milik Anda. Jalankan `{self.prefix}help` sendiri.",
                 ephemeral=True,
             )
             return False
         return True
-    
+
     async def on_timeout(self) -> None:
         self.cog.forget_view(self)
         if self.message is not None:
@@ -186,7 +184,7 @@ class HelpCategoryView(discord.ui.View):
 
 class HelpOverviewView(discord.ui.View):
     """Tampilan awal help dengan dropdown untuk memilih kategori."""
-    
+
     def __init__(
         self,
         *,
@@ -200,7 +198,7 @@ class HelpOverviewView(discord.ui.View):
         self.cog = cog
         self.author_id = author_id
         self.message: discord.Message | None = None
-        
+
         select = HelpCategorySelect(
             cog=cog,
             author_id=author_id,
@@ -209,10 +207,10 @@ class HelpOverviewView(discord.ui.View):
             prefix=prefix,
         )
         self.add_item(select)
-    
+
     def attach_message(self, message: discord.Message) -> None:
         self.message = message
-    
+
     async def on_timeout(self) -> None:
         self.cog.forget_view(self)
         if self.message is not None:
@@ -346,8 +344,7 @@ class HelpView(discord.ui.View):
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.author_id:
             await interaction.response.send_message(
-                f"Command ini bukan milik Anda. "
-                f"Jalankan `{self.prefix}help` sendiri.",
+                f"Command ini bukan milik Anda. Jalankan `{self.prefix}help` sendiri.",
                 ephemeral=True,
             )
             return False
@@ -424,9 +421,11 @@ class Help(commands.Cog):
             return
 
         if suggestions:
-            hint = " Mungkin maksud Anda: " + ", ".join(
-                f"`{prefix}{name}`" for name in suggestions
-            ) + "?"
+            hint = (
+                " Mungkin maksud Anda: "
+                + ", ".join(f"`{prefix}{name}`" for name in suggestions)
+                + "?"
+            )
         else:
             hint = f" Jalankan `{prefix}help` untuk melihat daftar command."
         await ctx.send(f"Command `{query}` tidak ditemukan.{hint}")
@@ -460,7 +459,7 @@ class Help(commands.Cog):
             prefix=prefix,
         )
         self.register_view(view)
-        
+
         # Embed awal menunjukkan instruksi memilih kategori
         embed = discord.Embed(
             title="\U0001f4d6 Daftar Command",
@@ -471,10 +470,8 @@ class Help(commands.Cog):
             colour=EMBED_COLOUR,
         )
         embed.set_thumbnail(url=THUMBNAIL_URL)
-        embed.set_footer(
-            text=f"Prefix {prefix} • {len(entries)} command total"
-        )
-        
+        embed.set_footer(text=f"Prefix {prefix} • {len(entries)} command total")
+
         message = await ctx.send(embed=embed, view=view)
         view.attach_message(message)
 

@@ -1,8 +1,13 @@
 """Test logika vote skip tanpa koneksi Discord."""
 
+import asyncio
+from types import SimpleNamespace
+
 import pytest
 
 import config
+from cogs.music import MusicPlayer, Track
+from cogs.music.skip_vote import SkipVoteView
 from utils import required_skip_votes
 
 
@@ -20,12 +25,6 @@ def test_required_skip_votes_never_returns_zero() -> None:
 
 def test_skip_vote_timeout_is_two_minutes() -> None:
     assert config.MUSIC_SKIP_VOTE_TIMEOUT_SECONDS == 120
-
-import asyncio
-from types import SimpleNamespace
-
-from cogs.music.skip_vote import SkipVoteView
-from cogs.music import MusicPlayer, Track
 
 
 def _skip_vote(member_ids):

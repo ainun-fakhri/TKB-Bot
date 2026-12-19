@@ -36,7 +36,9 @@ class SkipVoteView(discord.ui.View):
         self.player = player
         self.track = track
         self.channel = channel
-        self.votes: set[int] = {initial_voter_id} if initial_voter_id is not None else set()
+        self.votes: set[int] = (
+            {initial_voter_id} if initial_voter_id is not None else set()
+        )
         self.message: discord.Message | None = None
         self.closed = False
 
@@ -48,11 +50,7 @@ class SkipVoteView(discord.ui.View):
         voice_client = self.player.voice_client
         if voice_client is None or voice_client.channel is None:
             return set()
-        return {
-            member.id
-            for member in voice_client.channel.members
-            if not member.bot
-        }
+        return {member.id for member in voice_client.channel.members if not member.bot}
 
     def required_votes(self) -> int:
         return utils.required_skip_votes(len(self.human_member_ids()))
@@ -124,7 +122,9 @@ class SkipVoteView(discord.ui.View):
     async def on_timeout(self) -> None:
         await self.close("⏰ Vote kedaluwarsa.")
 
-    @discord.ui.button(label="\u23ed\ufe0f Vote Skip", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(
+        label="\u23ed\ufe0f Vote Skip", style=discord.ButtonStyle.secondary
+    )
     async def vote_button(
         self,
         interaction: discord.Interaction,
@@ -136,7 +136,9 @@ class SkipVoteView(discord.ui.View):
         voice_client = self.player.voice_client
         channel = voice_client.channel if voice_client is not None else None
         members = channel.members if channel is not None else []
-        if interaction.user.bot or interaction.user.id not in {member.id for member in members}:
+        if interaction.user.bot or interaction.user.id not in {
+            member.id for member in members
+        }:
             await interaction.response.send_message(
                 "Kamu harus berada di voice channel yang sama untuk ikut vote skip.",
                 ephemeral=True,
@@ -151,10 +153,7 @@ class SkipVoteMixin:
     def _has_active_track(self, player: MusicPlayer) -> bool:
         """True jika ada track sedang diputar, dijeda, disiapkan, atau antrean."""
         return bool(
-            player.is_playing
-            or player.is_paused
-            or player.current
-            or player.preparing
+            player.is_playing or player.is_paused or player.current or player.preparing
         )
 
     def _requester_present(self, player: MusicPlayer, track: Track) -> bool:
@@ -219,7 +218,11 @@ class SkipVoteMixin:
         # Buat atau tambah ke vote
         if player.skip_vote is None:
             vote = SkipVoteView(
-                cog=self, player=player, track=track, channel=channel, initial_voter_id=user_id
+                cog=self,
+                player=player,
+                track=track,
+                channel=channel,
+                initial_voter_id=user_id,
             )
         else:
             vote = player.skip_vote
@@ -244,9 +247,7 @@ class SkipVoteMixin:
         # Jika lolos setelah update: disable, edit, skip
         if vote.is_passed():
             vote.disable()
-            await vote.message.edit(
-                embed=vote.build_embed(), view=vote
-            )
+            await vote.message.edit(embed=vote.build_embed(), view=vote)
             await self._perform_skip(player, channel, announce=False)
 
     async def _handle_skip_vote_interaction(

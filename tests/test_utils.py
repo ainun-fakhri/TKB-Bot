@@ -161,10 +161,7 @@ def test_format_location_name() -> None:
 
 
 def test_format_sholat_date() -> None:
-    assert (
-        utils.format_sholat_date(date(2026, 12, 6))
-        == "Minggu, 6 Desember 2026"
-    )
+    assert utils.format_sholat_date(date(2026, 12, 6)) == "Minggu, 6 Desember 2026"
 
 
 def _locations_payload() -> dict:
@@ -223,17 +220,13 @@ def test_parse_sholat_locations_payload_invalid(mutator) -> None:
 
 
 def test_sholat_locations_file_is_complete() -> None:
-    payload = json.loads(
-        config.SHOLAT_LOCATIONS_PATH.read_text(encoding="utf-8")
-    )
+    payload = json.loads(config.SHOLAT_LOCATIONS_PATH.read_text(encoding="utf-8"))
     provinces = utils.parse_sholat_locations_payload(payload)
 
     assert len(provinces) == 38
     assert sum(len(province.cities) for province in provinces) == 517
 
-    city_ids = [
-        city.id for province in provinces for city in province.cities
-    ]
+    city_ids = [city.id for province in provinces for city in province.cities]
     assert len(city_ids) == len(set(city_ids)) == 517
 
     jawa_timur = next(
@@ -414,7 +407,10 @@ def test_config_sholat_uses_v3() -> None:
     "url,expected",
     [
         ("https://www.youtube.com/watch?v=hhn-nGSuenM", "hhn-nGSuenM"),
-        ("youtube.com/watch?app=desktop&v=hhn-nGSuenM&list=RDhhn-nGSuenM", "hhn-nGSuenM"),
+        (
+            "youtube.com/watch?app=desktop&v=hhn-nGSuenM&list=RDhhn-nGSuenM",
+            "hhn-nGSuenM",
+        ),
         ("https://youtu.be/hhn-nGSuenM?si=abc", "hhn-nGSuenM"),
         ("https://youtube.com/shorts/hhn-nGSuenM", "hhn-nGSuenM"),
         ("https://music.youtube.com/watch?v=hhn-nGSuenM", "hhn-nGSuenM"),
