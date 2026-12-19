@@ -126,6 +126,12 @@ poetry run ruff check .
 poetry run ruff format --check .
 ```
 
+Cek metadata project dan lockfile:
+
+```bash
+poetry check --lock
+```
+
 Jalankan test:
 
 ```bash
@@ -318,7 +324,6 @@ Aturan:
   basi, JS runtime) sudah diperbaiki dan tercakup test; tidak ada dokumen bug
   terpisah di repo. Jaga regresi lewat `tests/test_music.py` sebelum mengubah
   logika voice.
-- `poetry check` masih menghasilkan warning deprecation format `[tool.poetry]`.
 - CI menjalankan test pada Python 3.11 dan 3.14; semua test harus tetap offline
   dan tidak membutuhkan token Discord atau `ffmpeg`.
 - Jika login gagal dengan `LoginFailure: Improper token has been passed.` atau
@@ -345,12 +350,12 @@ Terakhir diperbarui: 2026-12-19.
 - Autoplay rekomendasi YouTube Mix, 2 track per refill, riwayat 200 ID, reset saat keluar voice.
 - Test offline untuk musik, help, utils, skip vote, dan loader package (`pytest`, tanpa jaringan/`ffmpeg`).
 - Quality gate: Ruff lint/format, pre-commit (Ruff + pytest), dan GitHub Actions CI pada Python 3.11 dan 3.14 untuk push ke `main` dan pull request.
+- Metadata project memakai PEP 621 (`[project]`); Poetry dipin ke 2.5.2 di CI dan Docker, dan `requirements.txt` disinkronkan dengan `[project].dependencies` lewat test packaging.
 - Deployment Docker Compose multi-stage (ffmpeg, Deno, non-root, log rotation, `restart: unless-stopped`) dan Bot-Hosting via `requirements.txt`.
 - Smoke test `scripts/check_music.py` dan runbook update `yt-dlp` di README.
 
 **Belum ada / batasan**
 
-- `pyproject.toml` masih memakai `[tool.poetry]`; `poetry check` memberi warning deprecation.
 - Test belum mencakup command API non-musik (`fun`, `sholat`) dan `on_command_error` secara offline.
 - `davey` masih dipin ke `>=0.1.7,<0.2.0` sampai `discord.py` mendukung davey 0.2.
 - Playlist YouTube dibatasi `playlistend`; banyak entri awal yang difilter dapat membuat antrean sedikit di bawah kapasitas.
@@ -361,10 +366,9 @@ Tidak ada; prioritas aktif berikutnya ada di Next.
 
 ### Next - setelah quality gate
 
-1. **Migrasi PEP 621**: ubah `[tool.poetry]` menjadi `[project]` tanpa mencampur perubahan perilaku; perbarui `poetry.lock` dan `requirements.txt`, lalu pastikan `poetry check` bersih.
-2. **Perluas test offline**: `cogs/fun.py` (cache quote, timeout, response invalid, fallback), `cogs/sholat.py` (formatter, data lokasi, fallback), dan `main.py` (`on_command_error`).
-3. **Pemeliharaan dependency**: pantau dukungan `discord.py` untuk `davey` 0.2 lalu lepas pin; pertimbangkan update dependency otomatis setelah CI aktif.
-4. **Runbook operator**: pastikan rotasi token, restart, rollback dependency, dan kebutuhan `ffmpeg` di Bot-Hosting terdokumentasi dengan langkah konkret.
+1. **Perluas test offline**: `cogs/fun.py` (cache quote, timeout, response invalid, fallback), `cogs/sholat.py` (formatter, data lokasi, fallback), dan `main.py` (`on_command_error`).
+2. **Pemeliharaan dependency**: pantau dukungan `discord.py` untuk `davey` 0.2 lalu lepas pin; pertimbangkan update dependency otomatis setelah CI aktif.
+3. **Runbook operator**: pastikan rotasi token, restart, rollback dependency, dan kebutuhan `ffmpeg` di Bot-Hosting terdokumentasi dengan langkah konkret.
 
 ### Later - P3
 
@@ -388,6 +392,7 @@ Tidak ada; prioritas aktif berikutnya ada di Next.
 - 2026-12-17: refactor package `cogs/music/`, retry stream, Docker Compose, `requirements.txt`, dan panduan Bot-Hosting.
 - 2026-12-19: quality gate Ruff, pre-commit, dan GitHub Actions CI.
 - 2026-12-19: keputusan `cogs/productive.py` — hanya `>nrp` dipertahankan, command akademik lain dan data pribadi dihapus.
+- 2026-12-19: migrasi metadata project ke PEP 621, pin Poetry 2.5.2 di CI, dan test sinkronisasi `requirements.txt`.
 
 ## 13. Definition of Done
 

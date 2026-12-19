@@ -400,6 +400,7 @@ bisa difilter dari log utama.
 Jalankan pemeriksaan yang sama dengan CI secara lokal:
 
 ```bash
+poetry check --lock
 poetry run ruff check .
 poetry run ruff format --check .
 poetry run pytest
@@ -412,8 +413,10 @@ poetry run pre-commit install
 poetry run pre-commit run --all-files
 ```
 
-GitHub Actions menjalankan `compileall`, `ruff check`, `ruff format --check`,
-dan `pytest` pada Python 3.11 dan 3.14 untuk push ke `main` serta pull request.
+GitHub Actions menjalankan `poetry check --lock`, `compileall`, `ruff check`,
+`ruff format --check`, dan `pytest` pada Python 3.11 dan 3.14 untuk push ke `main`
+serta pull request. Test juga memeriksa agar `requirements.txt` tetap sinkron
+dengan dependency di `pyproject.toml`.
 CI tidak membutuhkan token Discord, jaringan, atau `ffmpeg`. Test musik memakai
 `AudioSource` palsu, sedangkan smoke test `scripts/check_music.py` tetap
 dijalankan manual. `ffmpeg` hanya diperlukan saat bot benar-benar memutar audio.
