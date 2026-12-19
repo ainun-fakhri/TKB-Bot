@@ -174,6 +174,10 @@ tests/
   test_music.py    # test klasifikasi input, metadata, antrean, track lazy, prefetch
   test_music_package.py # test loader package cog dan registrasi command musik
   test_skip_vote.py # test logika vote skip
+  test_fun.py      # test offline command quote dan cat
+  test_sholat.py   # test offline lokasi, embed, fallback jadwal sholat
+  test_main.py     # test offline on_command_error
+  test_packaging.py # test sinkronisasi requirements.txt
 .github/workflows/ci.yml # CI: compile, lint, format check, pytest (Python 3.11 & 3.14)
 .pre-commit-config.yaml  # hook Ruff dan pytest sebelum commit
 Dockerfile         # multi-stage image runtime

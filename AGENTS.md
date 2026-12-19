@@ -67,6 +67,10 @@ tests/
   test_music.py         # test klasifikasi input, metadata Spotify, antrean, track lazy
   test_music_package.py # test loader package cog dan registrasi command musik
   test_skip_vote.py     # test logika vote skip
+  test_fun.py           # test offline command API quote/cat
+  test_sholat.py        # test offline lokasi, embed, fallback jadwal sholat
+  test_main.py          # test offline on_command_error
+  test_packaging.py     # test sinkronisasi requirements.txt dan pyproject.toml
 .github/workflows/ci.yml # CI: compile, lint, format check, pytest (Python 3.11 & 3.14)
 .pre-commit-config.yaml  # hook Ruff dan pytest sebelum commit
 .env.example            # template environment
@@ -348,7 +352,7 @@ Terakhir diperbarui: 2026-12-19.
 - Sumber musik: YouTube -> metadata Spotify (Web API atau oEmbed) -> SoundCloud; playlist YouTube/Spotify dimuat lazy, prefetch 3 track, batas durasi 15 menit, antrean 100 track.
 - Kontrol voice: skip vote, forceskip, idle disconnect 5 menit, empty-channel disconnect 3 menit, pemulihan voice, dan retry stream setelah kegagalan ffmpeg.
 - Autoplay rekomendasi YouTube Mix, 2 track per refill, riwayat 200 ID, reset saat keluar voice.
-- Test offline untuk musik, help, utils, skip vote, dan loader package (`pytest`, tanpa jaringan/`ffmpeg`).
+- Test offline untuk musik, help, utils, skip vote, loader package, command API `fun`/`sholat`, `on_command_error`, dan sinkronisasi packaging (`pytest`, tanpa jaringan/`ffmpeg`).
 - Quality gate: Ruff lint/format, pre-commit (Ruff + pytest), dan GitHub Actions CI pada Python 3.11 dan 3.14 untuk push ke `main` dan pull request.
 - Metadata project memakai PEP 621 (`[project]`); Poetry dipin ke 2.5.2 di CI dan Docker, dan `requirements.txt` disinkronkan dengan `[project].dependencies` lewat test packaging.
 - Deployment Docker Compose multi-stage (ffmpeg, Deno, non-root, log rotation, `restart: unless-stopped`) dan Bot-Hosting via `requirements.txt`.
@@ -356,7 +360,6 @@ Terakhir diperbarui: 2026-12-19.
 
 **Belum ada / batasan**
 
-- Test belum mencakup command API non-musik (`fun`, `sholat`) dan `on_command_error` secara offline.
 - `davey` masih dipin ke `>=0.1.7,<0.2.0` sampai `discord.py` mendukung davey 0.2.
 - Playlist YouTube dibatasi `playlistend`; banyak entri awal yang difilter dapat membuat antrean sedikit di bawah kapasitas.
 
@@ -366,9 +369,8 @@ Tidak ada; prioritas aktif berikutnya ada di Next.
 
 ### Next - setelah quality gate
 
-1. **Perluas test offline**: `cogs/fun.py` (cache quote, timeout, response invalid, fallback), `cogs/sholat.py` (formatter, data lokasi, fallback), dan `main.py` (`on_command_error`).
-2. **Pemeliharaan dependency**: pantau dukungan `discord.py` untuk `davey` 0.2 lalu lepas pin; pertimbangkan update dependency otomatis setelah CI aktif.
-3. **Runbook operator**: pastikan rotasi token, restart, rollback dependency, dan kebutuhan `ffmpeg` di Bot-Hosting terdokumentasi dengan langkah konkret.
+1. **Pemeliharaan dependency**: pantau dukungan `discord.py` untuk `davey` 0.2 lalu lepas pin; pertimbangkan update dependency otomatis setelah CI aktif.
+2. **Runbook operator**: pastikan rotasi token, restart, rollback dependency, dan kebutuhan `ffmpeg` di Bot-Hosting terdokumentasi dengan langkah konkret.
 
 ### Later - P3
 
@@ -393,6 +395,7 @@ Tidak ada; prioritas aktif berikutnya ada di Next.
 - 2026-12-19: quality gate Ruff, pre-commit, dan GitHub Actions CI.
 - 2026-12-19: keputusan `cogs/productive.py` — hanya `>nrp` dipertahankan, command akademik lain dan data pribadi dihapus.
 - 2026-12-19: migrasi metadata project ke PEP 621, pin Poetry 2.5.2 di CI, dan test sinkronisasi `requirements.txt`.
+- 2026-12-19: test offline untuk `fun`, `sholat`, dan `on_command_error`.
 
 ## 13. Definition of Done
 
