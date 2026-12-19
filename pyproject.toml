@@ -1,22 +1,25 @@
-[tool.poetry]
+[project]
 name = "tkb-bot"
 version = "0.1.0"
 description = "Discord bot for TKB"
-authors = ["Fakhri"]
+authors = [{ name = "Fakhri" }]
+requires-python = ">=3.11,<4.0"
+dependencies = [
+    "aiohttp>=3.14,<4.0",
+    "python-dotenv>=1.0,<2.0",
+    "discord.py[voice]>=2.3.2,<3.0.0",
+    # discord.py 2.7.1 belum mendukung API transisi davey 0.2.x sehingga DAVE
+    # tidak pernah siap dan audio tidak terdengar. Lepas pin ini setelah
+    # discord.py mendukung davey 0.2 (Rapptz/discord.py#10548).
+    "davey>=0.1.7,<0.2.0",
+    "yt-dlp>=2026.12.6",
+]
 
-[tool.poetry.dependencies]
-python = "^3.11"
-aiohttp = "^3.14"
-python-dotenv = "^1.0"
-"discord.py" = {version = "^2.3.2", extras = ["voice"]}
-# discord.py 2.7.1 belum mendukung API transisi davey 0.2.x sehingga DAVE
-# tidak pernah siap dan audio tidak terdengar. Lepas pin ini setelah
-# discord.py mendukung davey 0.2 (Rapptz/discord.py#10548).
-davey = ">=0.1.7,<0.2.0"
-yt-dlp = ">=2026.12.6"
+[tool.poetry]
+package-mode = false
 
 [build-system]
-requires = ["poetry-core>=1.0.0"]
+requires = ["poetry-core>=2.0.0"]
 build-backend = "poetry.core.masonry.api"
 
 [tool.pytest.ini_options]
@@ -38,5 +41,5 @@ select = ["E4", "E7", "E9", "F", "I"]
 dev = [
     "pytest (>=9.2.0,<10.0.0)",
     "ruff (>=0.17.8,<0.18.0)",
-    "pre-commit (>=4.7.0,<5.0.0)"
+    "pre-commit (>=4.7.0,<5.0.0)",
 ]

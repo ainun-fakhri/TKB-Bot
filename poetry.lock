@@ -1596,5 +1596,5 @@ secretstorage = ["secretstorage"]
 
 [metadata]
 lock-version = "2.1"
-python-versions = "^3.11"
-content-hash = "9e5ac3860b38d4a22a383488b2f13ec2a43a24561096fff70697ff48d9d0436b"
+python-versions = ">=3.11,<4.0"
+content-hash = "013a6420cce0071b6cc4d8035486b904fffe40a3e8e5ced814d7e3ef20d4eb5a"
