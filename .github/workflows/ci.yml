@@ -32,7 +32,10 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install Poetry
-        run: pipx install poetry
+        run: pipx install poetry==2.5.2
+
+      - name: Check project
+        run: poetry check --lock
 
       - name: Install dependencies
         run: poetry install --no-root
