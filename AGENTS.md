@@ -23,10 +23,12 @@ Dependency utama ada di `pyproject.toml`:
 - `discord.py` (`^2.3.2`, lockfile saat ini 2.7.1)
 - `aiohttp` (`^3.14`)
 - `python-dotenv` (`^1.0`)
-- `pytest` (`^9.2`, grup dev) — untuk test fungsi murni
+- `pytest` (`^9.2`, grup dev) — untuk test
+- `ruff` (`^0.17.8`, grup dev) — lint dan format
+- `pre-commit` (`^4.7.0`, grup dev) — hook sebelum commit
 
 Zona waktu memakai `zoneinfo` dari stdlib; dependency `pytz` sudah dihapus.
-Lint (`ruff`), pre-commit, dan CI belum ditambahkan.
+Lint, format, pre-commit, dan CI GitHub Actions sudah terpasang.
 
 ## 3. Struktur Proyek
 
@@ -64,11 +66,14 @@ tests/
   test_help.py          # test helper command help dan pemetaan kategori
   test_music.py         # test klasifikasi input, metadata Spotify, antrean, track lazy
   test_music_package.py # test loader package cog dan registrasi command musik
+  test_skip_vote.py     # test logika vote skip
+.github/workflows/ci.yml # CI: compile, lint, format check, pytest (Python 3.11 & 3.14)
+.pre-commit-config.yaml  # hook Ruff dan pytest sebelum commit
 .env.example            # template environment
 .gitignore              # .env dan file lokal tidak boleh masuk Git
 README.md               # dokumentasi untuk manusia
 poetry.lock             # lockfile dependency Poetry
-pyproject.toml          # metadata dan dependency Poetry
+pyproject.toml          # metadata, dependency, konfigurasi pytest dan ruff
 requirements.txt        # dependency deployment Python non-Docker
 docs/superpowers/       # design dan plan perubahan berbasis skill
 ```
@@ -114,10 +119,23 @@ Cek sintaks:
 poetry run python -m compileall -q main.py config.py utils.py cogs tests scripts
 ```
 
+Cek lint dan format:
+
+```bash
+poetry run ruff check .
+poetry run ruff format --check .
+```
+
 Jalankan test:
 
 ```bash
 poetry run pytest
+```
+
+Jalankan pre-commit untuk semua file:
+
+```bash
+poetry run pre-commit run --all-files
 ```
 
 Verifikasi Docker:
@@ -301,251 +319,56 @@ Aturan:
   terpisah di repo. Jaga regresi lewat `tests/test_music.py` sebelum mengubah
   logika voice.
 - `poetry check` masih menghasilkan warning deprecation format `[tool.poetry]`.
-- Belum ada lint, pre-commit, atau CI; remote Git sudah terpasang.
+- CI menjalankan test pada Python 3.11 dan 3.14; semua test harus tetap offline
+  dan tidak membutuhkan token Discord atau `ffmpeg`.
 - Jika login gagal dengan `LoginFailure: Improper token has been passed.` atau
   `401 Unauthorized`, penyebabnya hampir pasti token yang dimasukkan bukan Bot Token
   Discord yang valid.
 
 ## 12. Roadmap Perbaikan dan Fitur
 
-### Sudah selesai
+Terakhir diperbarui: 2026-12-19.
 
-- Migrasi dari Replit ke homeserver.
-- Menghapus `keep_alive`, konfigurasi Replit, dan backup lama.
-- Menambahkan `.env`, `.gitignore`, dan README.
-- Memperketat permission `.env`.
-- Intent minimal + Message Content Intent.
-- Validasi token dan guard startup.
-- HTTP async dengan `aiohttp`, timeout, error handling, dan cooldown.
-- Help per kategori, paginasi, dan detail command dengan alias.
-- Global `on_command_error`.
-- Logging terstruktur.
-- Deployment Docker Compose lokal dengan image multi-stage, ffmpeg, Deno, dan restart `unless-stopped`.
+### Kondisi saat ini
 
-### P1 — Kualitas kode, fitur musik, dan perilaku bot
+**Selesai**
 
-| Item | Detail |
-|---|---|
-| Fitur musik | package `cogs/music/` dengan `>play <judul/link YouTube/link Spotify>`, antrean, kontrol (pause/skip/volume). Urutan sumber: YouTube → Spotify (metadata) → SoundCloud. Voice extra + `yt-dlp`. |
-| Putuskan `productive.py` | Aktifkan kembali dengan data valid atau hapus dari repo. |
-| Ganti `pytz` | Gunakan `zoneinfo.ZoneInfo("Asia/Jakarta")`, lalu hapus dependency `pytz`. |
-| Modul konfigurasi | Pusatkan prefix, timezone, path data lokasi sholat, URL API, dan cooldown. |
-| Validasi response API | Cek struktur response dan beri fallback jika format berubah. |
-| Sederhanakan `nh` | Gunakan `random.randint(100000, 599999)`. |
-| Type hint dan docstring | Tambahkan pada fungsi dan command yang disentuh. |
-| Rename class | `fun` → `Fun`, `productive` → `Productive` sesuai PEP 8. |
-| Cache/rate limit quote | Kurangi risiko rate limit ZenQuotes. |
-| Test fungsi murni | Test generator ID `nh` dan formatter jadwal sholat. |
+- Migrasi Replit ke homeserver, `.env` permission 600, `.gitignore`, README, dan remote Git.
+- Intent minimal + Message Content Intent, guard `TOKEN`, `on_command_error`, dan logging terstruktur.
+- HTTP async `aiohttp` dengan timeout, error handling, cooldown, cache quote 60 detik, serta validasi response `quote`/`cat`/`sholat`.
+- `zoneinfo` menggantikan `pytz`, konfigurasi terpusat di `config.py`, type hint/docstring, rename class `Fun`/`Productive`, dan penyederhanaan `nh`.
+- `>sholat` memakai myQuran v3 dengan dropdown provinsi/kota dari `data/sholat_locations.json`.
+- `>nrp` aktif; command akademik lain di `cogs/productive.py` masih dikomentari.
+- Musik: package `cogs/music/` dengan `>play`, `>join`, `>pause`, `>resume`, `>skip`, `>forceskip`, `>stop`, `>queue`, `>np`, `>volume`, `>leave`, `>remove`, `>shuffle`, dan `>autoplay`.
+- Sumber musik: YouTube -> metadata Spotify (Web API atau oEmbed) -> SoundCloud; playlist YouTube/Spotify dimuat lazy, prefetch 3 track, batas durasi 15 menit, antrean 100 track.
+- Kontrol voice: skip vote, forceskip, idle disconnect 5 menit, empty-channel disconnect 3 menit, pemulihan voice, dan retry stream setelah kegagalan ffmpeg.
+- Autoplay rekomendasi YouTube Mix, 2 track per refill, riwayat 200 ID, reset saat keluar voice.
+- Test offline untuk musik, help, utils, skip vote, dan loader package (`pytest`, tanpa jaringan/`ffmpeg`).
+- Quality gate: Ruff lint/format, pre-commit (Ruff + pytest), dan GitHub Actions CI pada Python 3.11 dan 3.14 untuk push ke `main` dan pull request.
+- Deployment Docker Compose multi-stage (ffmpeg, Deno, non-root, log rotation, `restart: unless-stopped`) dan Bot-Hosting via `requirements.txt`.
+- Smoke test `scripts/check_music.py` dan runbook update `yt-dlp` di README.
 
-Status per 2026-12-06: `pytz` → `zoneinfo`, `config.py`, rename class `Fun`/`Productive`,
-type hint + docstring, penyederhanaan `nh`, test pytest, pemisahan cog `nsfw`,
-aktivasi command `nrp`, validasi response API `quote`/`cat`, cache quote, help per kategori,
-serta migrasi `sholat` ke myQuran v3 dan dropdown provinsi/kota sudah selesai. 
+**Belum ada / batasan**
 
-Prioritas berikutnya: Tahap 4 musik (deploy/CI) atau mulai tooling P2 (`ruff`, pre-commit, CI),
-lalu keputusan command lain di `cogs/productive.py`.
+- `pyproject.toml` masih memakai `[tool.poetry]`; `poetry check` memberi warning deprecation.
+- Test belum mencakup command API non-musik (`fun`, `sholat`) dan `on_command_error` secara offline.
+- `davey` masih dipin ke `>=0.1.7,<0.2.0` sampai `discord.py` mendukung davey 0.2.
+- Playlist YouTube dibatasi `playlistend`; banyak entri awal yang difilter dapat membuat antrean sedikit di bawah kapasitas.
 
-**Update 2026-12-07**: Tahap 1 musik selesai pada branch `feature/music` (commit `0f4a452`).
-Command `>play`, `>join`, `pause`, `resume`, `skip`, `stop`, `queue`, `np`, `volume`, `leave` aktif.
-YouTube ekstraksi via `yt-dlp`, antrean max 100 track, durasi max 15 menit, idle disconnect 5 menit.
+### Now - prioritas aktif
 
-**Update 2026-12-08**: Tahap 2 musik selesai di branch `feature/music`: fallback
-YouTube → metadata Spotify → SoundCloud → SoundCloud langsung, token Spotify
-client-credentials dengan cache, fallback oEmbed tanpa credential, perbaikan state
-playback (`stop` tidak lagi melanjutkan antrean, `skip`/`pause` menangani lagu dijeda),
-test `tests/test_music.py` (klasifikasi, parsing metadata, urutan fallback, antrean,
-durasi), dan helper murni musik di `utils.py`.
+1. **Keputusan `cogs/productive.py`**
+   - Rekomendasi: pertahankan hanya `>nrp` sebagai fitur yang didukung dan arsipkan command akademik lain yang masih dikomentari, atau aktifkan kembali hanya jika datanya sudah ditinjau.
+   - Jangan menghapus file/command tanpa keputusan eksplisit.
 
-**Update 2026-12-08 (Tahap 5 — Help dropdown & music aliases/pagination)**: Help dropdown
-dengan kategori filter (5 max per halaman) di branch `feature/music` commit `1f7ca95`.
-Music command aliases: >p (play), >q (queue), >np (nowplaying), >vol (volume).
-Queue pagination dengan 4 tombol (⏪◀️▶️⏩), format plain text tanpa bold.
-Command >remove untuk hapus lagu dari antrean berdasarkan nomor (1-indexed).
-Test semua fitur dan validation edge case queue position.
+### Next - setelah quality gate
 
-**Update 2026-12-09 (Tahap 6 — Playlist YouTube & Spotify, perbaikan timeout)**: Support playlist di branch main.
-Input `>play` sekarang deteksi playlist URL (YouTube dan Spotify) secara terpisah dari single track.
+1. **Migrasi PEP 621**: ubah `[tool.poetry]` menjadi `[project]` tanpa mencampur perubahan perilaku; perbarui `poetry.lock` dan `requirements.txt`, lalu pastikan `poetry check` bersih.
+2. **Perluas test offline**: `cogs/fun.py` (cache quote, timeout, response invalid, fallback), `cogs/sholat.py` (formatter, data lokasi, fallback), dan `main.py` (`on_command_error`).
+3. **Pemeliharaan dependency**: pantau dukungan `discord.py` untuk `davey` 0.2 lalu lepas pin; pertimbangkan update dependency otomatis setelah CI aktif.
+4. **Runbook operator**: pastikan rotasi token, restart, rollback dependency, dan kebutuhan `ffmpeg` di Bot-Hosting terdokumentasi dengan langkah konkret.
 
-**YouTube playlist**:
-- Extract daftar video ID dari playlist (timeout 20 detik)
-- Extract setiap video **individual** dengan timeout 60 detik per video (lebih granular dari per-playlist)
-- Track unavailable otomatis di-skip, ekstraksi terus lanjut
-- Track >15 menit di-skip
-- Ini mengatasi masalah timeout saat banyak unavailable video di playlist besar
-
-**Spotify playlist**:
-- Ekstrak metadata via Web API, resolve setiap track ke YouTube/SoundCloud individual
-- Track unavailable di-skip otomatis
-- Track >15 menit di-skip
-- Jika antrean penuh, ekstraksi berhenti
-
-Semua track skip jika >15 menit atau unavailable. Queue auto-stop saat penuh 100 track.
-Test coverage di test_music.py untuk klasifikasi playlist URL, ekstraksi, dan edge case.
-
-**Update 2026-12-10 (perbaikan kontrol voice)**:
-- `>leave` hanya bisa dipakai pengguna yang berada di voice channel yang sama dengan bot.
-- Bot disconnect otomatis 3 menit setelah voice channel hanya berisi bot.
-- Idle disconnect 5 menit kini dijadwalkan juga setelah `>join` atau `>play` yang
-  gagal memutar lagu, mengirim notifikasi ke channel teks terakhir, sehingga bot tidak tertinggal selamanya di voice channel.
-- Test regresi baru di `tests/test_music.py` untuk leave, channel kosong, dan idle disconnect.
-
-**Update 2026-12-14 (tautan lagu di embed)**:
-- Sebelumnya `Track.url` diisi URL stream langsung `yt-dlp` (`googlevideo.com/videoplayback...`),
-  sehingga judul di embed "Sekarang diputar", "Ditambahkan ke antrean", dan `>np` menaut ke
-  URL stream yang tidak bisa dibuka pengguna.
-- `Track` sekarang memisahkan `url` (stream untuk `FFmpegPCMAudio`) dan `webpage_url`
-  (halaman lagu dari `webpage_url`/`original_url` yt-dlp). Properti `display_url` memakai
-  `webpage_url` dengan fallback ke `url`.
-- Parsing entri yt-dlp dipindah ke helper murni `track_from_entry` di `cogs/music.py`;
-  embed memakai `display_url`, playback tetap memakai `url`.
-- Test baru di `tests/test_music.py` untuk `display_url`, parsing `track_from_entry`, dan
-  fallback saat `webpage_url` kosong.
-
-**Update 2026-12-15 (vote skip)**:
-- `Track.requester_id` mencatat pemilik lagu; track playlist mewarisi pemilik playlist.
-- `SkipVoteView` menyimpan vote per lagu, menampilkan tombol, dan menutup vote saat lagu berganti, stop, disconnect, bot pindah voice, atau timeout 120 detik.
-- `>skip` langsung untuk pemutar atau saat pemutar tidak hadir; selain itu vote mayoritas ketat anggota manusia. `>forceskip` (`>fs`) untuk admin/owner.
-
-**Update 2026-12-14 (antrean playlist instan + prefetch)**:
-- Playlist YouTube kini diambil sebagai daftar flat (satu request) dan playlist Spotify
-  sebagai metadata; keduanya langsung masuk antrean sebagai `Track` yang belum punya
-  stream URL. Pemutaran dimulai setelah lagu pertama di-resolve, bukan setelah seluruh
-  playlist.
-- `Track` menjadi mutable dengan `url=""`, `query`, `resolve_failed`, dan properti
-  `is_resolved`. Helper murni `track_from_flat_entry` dan `track_from_spotify_metadata`
-  membangun entri lazy.
-- `Music.resolve_pending` me-resolve stream sekali per track (dedupe per `id(track)`),
-  sedangkan `_prefetch_worker` menyiapkan maksimal `MUSIC_PREFETCH_COUNT` (3) track
-  terdepan secara sekuensial.
-- `play_next` menjadi loop di bawah `playback_lock`, dengan state `preparing`.
-  `>skip` saat lagu sedang disiapkan membuang lagu itu, `>stop` membatalkan prefetch
-  dan tidak memutar apa pun setelah resolve selesai. Resolve yang telanjur berjalan
-  tidak dibatalkan, hanya dibatasi timeout ekstraksi.
-- Lagu unavailable atau >15 menit yang baru diketahui saat resolve dilewati dengan
-  pesan; batas 100 track dan urutan playlist tetap berlaku.
-- Embed ringkasan playlist melaporkan jumlah track ditambahkan, isi antrean, dan
-  jumlah dilewati. `fetch_youtube_playlist` dan `extract_spotify_playlist`
-  mengembalikan `(item, jumlah_dilewati)`; pagination Spotify maju sesuai jumlah
-  item yang benar-benar dikembalikan.
-- Pemulihan voice memperhitungkan state `preparing`: bila discord.py menyambung
-  ulang sendiri saat lagu sedang disiapkan, `_recover_voice` memanggil `play_next`
-  agar lagu tetap diputar. `disconnect()` hanya menyetel `drop_prepared_track`
-  bila memang ada track yang sedang disiapkan.
-- Test regresi baru mencakup resolve dedupe/gagal, prefetch, lock playback, kontrol
-  saat menyiapkan, stop/disconnect end-to-end saat resolve, pagination Spotify,
-  pemulihan voice, dan handler playlist lazy di `tests/test_music.py`. Test musik
-  memakai `AudioSource` palsu sehingga tidak butuh `ffmpeg` dan tidak membuka
-  jaringan.
-
-**Update 2026-12-17 (refactor package `cogs/music/`)**: `cogs/music.py` dipecah
-menjadi package `cogs/music/` dengan satu file per fitur (`models.py`, `tracks.py`,
-`extraction.py`, `autoplay.py`, `voice.py`, `playback.py`, `skip_vote.py`, `queue.py`,
-`cog.py`, `__init__.py`). Class `Music` dirakit dari mixin per fitur; view antrean
-dan vote skip dipindah ke `queue.py` dan `skip_vote.py`. Loader `main.py` kini
-memuat package cog ber-`__init__.py` selain file `.py`. Perilaku, alias, dan
-kategori `>help` tidak berubah; `from cogs.music import ...` tetap kompatibel.
-Test regresi loader package dan registrasi command ada di `tests/test_music_package.py`.
-
-**Update 2026-12-17 (retry streaming setelah ffmpeg gagal)**: `discord.player` mencatat
-`ffmpeg process ... return code of 8` saat ffmpeg gagal membuka input (terverifikasi
-= HTTP 403/access denied dari URL `googlevideo` yang kedaluwarsa/ditolak). Perilaku
-baru: `after_play` membaca `stderr_buffer` dan menganggap error sebagai kegagalan
-playback (via `isinstance(error, discord.FFmpegProcessError)` atau penanda stderr
-`Error opening input`/`HTTP error`/`Server returned`/`Invalid data`, menutup celah
-race `poll()` yang membuat `error` kadang `None`). Saat gagal pertama, `Track.url`
-dan `http_headers` dikosongkan, `Track.stream_retried=True`, lalu
-`_retry_failed_track` me-resolve ulang URL dan memutar track yang sama sekali lagi
-di bawah `playback_lock` (hanya bila `playback_token` belum berubah) tanpa mengirim
-ulang embed "Sekarang diputar". Bila tetap gagal, track dilewati dengan pesan
-`⚠️ Lewati **<judul>**: gagal memutar stream.`
-Test regresi ada di `tests/test_music.py` (`test_playback_failure_*`,
-`test_playback_stderr_detects_failure_when_error_is_none`,
-`test_playback_normal_finish_moves_to_next_without_retry`,
-`test_playback_retry_does_not_resend_now_playing_embed`).
-
-**Update 2026-12-16 (autoplay rekomendasi YouTube)**:
-- Command baru `>autoplay` (`>ap`): toggle tanpa argumen, atau `on`/`off`/`status`.
-  Hanya bisa dinyalakan saat bot di voice dan pengguna di channel yang sama; `off`
-  dan `status` boleh tanpa voice.
-- Saat antrean kosong dan autoplay aktif, `_play_next_locked` memanggil
-  `autoplay_refill`: seed dari **lagu terbaru yang diputar** (`last_played`), ambil
-  YouTube Mix (`watch?v=<id>&list=RD<id>`), lalu tambahkan 2 track via
-  `autoplay_candidates` (buang seed, riwayat `played_ids`, duplikat, live/upcoming,
-  dan durasi >15 menit). Fallback pencarian judul bila mix kosong.
-- Permintaan pengguna disisipkan sebelum track autoplay lewat
-  `MusicPlayer.insert_request`; `add_to_queue` tetap append untuk refill. `Track.source`
-  bernilai `"user"`/`"autoplay"`.
-- `>stop` tidak mematikan autoplay. `disconnect()`, kegagalan `_recover_voice`, dan
-  putus voice tanpa lagu memanggil `reset_autoplay()` sehingga autoplay harus
-  dinyalakan ulang setelah `>join`.
-- Track yang gagal resolve atau terlalu panjang saat giliran dicatat ke riwayat agar
-  tidak ditawarkan ulang oleh autoplay (mencegah refill berulang tanpa akhir).
-- `>np` menampilkan field Autoplay; `>queue` menyebut autoplay aktif saat antrean kosong.
-- Test baru di `tests/test_music.py` untuk helper ID YouTube, insert request, state
-  autoplay, filter kandidat, seed/mix, refill end-to-end, reset saat disconnect, dan
-  command autoplay.
-
-#### Rincian fitur musik
-
-Input: `>play <judul lagu | link YouTube | link Spotify | playlist YouTube | playlist Spotify>`
-
-Deteksi input:
-- **YouTube playlist**: URL dengan `youtube.com/playlist?list=...`
-- **Spotify playlist**: URL dengan `open.spotify.com/playlist/...`
-- **YouTube single**: URL dengan `youtube.com/watch?v=...` atau `youtu.be/...`
-- **Spotify track**: URL dengan `open.spotify.com/track/...`
-- **Search**: teks biasa
-
-Urutan sumber (single track):
-1. YouTube (`ytsearch`) → stream `yt-dlp`
-2. Jika YouTube gagal dan input link Spotify: metadata Spotify Web API (atau oEmbed
-   bila credential kosong) → SoundCloud (`scsearch`) dengan judul (dan artis bila
-   tersedia)
-3. Jika masih gagal: SoundCloud langsung (`scsearch`) dengan query asli
-4. Jika semua gagal: error fallback
-
-Playlist handling:
-- **YouTube playlist**: satu request flat `yt-dlp` (`ignoreerrors: True`, `playlistend`),
-  durasi >15 menit dibuang, daftar langsung masuk antrean sebagai track lazy
-- **Spotify playlist**: Web API mengambil metadata sampai kapasitas tersisa; stream
-  di-resolve ke YouTube/SC saat giliran
-- Stream lagu di-resolve saat giliran (`resolve_pending`, dedupe per track), tiga lagu
-  berikutnya disiapkan prefetch sekuensial (`MUSIC_PREFETCH_COUNT`)
-- Queue penuh (100 track): playlist ditolak lebih dulu; sisa track tidak ditambah
-- Pesan summary: jumlah track ditambah dan jumlah dilewati
-
-| Item | Detail |
-|---|---|
-| Command | `>play` (`>p`), `>join`, `>pause`, `>resume`, `>skip`, `>forceskip` (`>fs`), `>stop`, `>queue` (`>q`), `>np`, `>volume` (`>vol`), `>leave`, `>remove`, `>shuffle`, `>autoplay` (`>ap`) |
-| Env | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` (opsional; metadata jatuh ke oEmbed jika kosong) |
-| Config | `MUSIC_MAX_QUEUE=100`, `MUSIC_MAX_TRACK_SECONDS=900`, `MUSIC_IDLE_DISCONNECT_SECONDS=300`, `MUSIC_EMPTY_CHANNEL_DISCONNECT_SECONDS=180`, `MUSIC_EXTRACT_TIMEOUT_SECONDS=60`, `MUSIC_DEFAULT_VOLUME=100`, `MUSIC_PREFETCH_COUNT=3`, `MUSIC_PLAYLIST_LIST_TIMEOUT_SECONDS=20`, `MUSIC_AUTOPLAY_BATCH=2`, `MUSIC_AUTOPLAY_MIX_LIMIT=25`, `MUSIC_AUTOPLAY_HISTORY_LIMIT=200`, endpoint Spotify |
-| Dependensi | `discord.py[voice]` (PyNaCl, davey), `yt-dlp >= 2026.12.6` |
-| Prasyarat host | `ffmpeg` |
-| Cog | package `cogs/music/` dengan class `Music` di `cog.py` dan `MusicPlayer` per guild di `models.py` |
-| Akses | semua member yang di voice channel yang sama |
-| Perilaku skip | `>skip`: pemutar lagu langsung skip; non-pemutar vote lewat tombol (mayoritas ketat anggota manusia di voice). Bila pemutar tidak berada di voice channel atau `requester_id` tidak diketahui, skip langsung berlaku. `>forceskip` (`>fs`) untuk admin/owner, tanpa vote dan tanpa harus di voice. |
-| Test | klasifikasi input, urutan fallback, parsing oEmbed/Web API, antrean, durasi, tautan lagu (`display_url`/`track_from_entry`), track lazy (`track_from_flat_entry`/`track_from_spotify_metadata`), resolve/prefetch, stop/disconnect saat menyiapkan, pagination Spotify, leave, idle/empty disconnect, skip vote, forceskip, lifecycle vote, autoplay (helper ID YouTube, insert request, state/reset, kandidat, seed/mix, refill, command) |
-| Docs | README (musik, permission voice, runbook update `yt-dlp`, troubleshooting), AGENTS, `scripts/check_music.py` |
-| Tahap 1 | ✅ fondasi voice + YouTube + antrean (commit 0f4a452) |
-| Tahap 2 | ✅ fallback Spotify → SoundCloud, hardening, test |
-| Tahap 3 | ✅ dokumentasi lengkap, runbook + smoke test `yt-dlp` |
-| Tahap 4 | deploy, runbook produksi, CI/CD untuk musik |
-
-### P2 — Tooling, testing, dan deployment
-
-| Item | Detail |
-|---|---|
-| PEP 621 | Migrasi metadata `[tool.poetry]` ke `[project]`. |
-| Lint dan format | Tambahkan `ruff` dan konfigurasinya. |
-| Test | Tambahkan `pytest` dan test untuk logika murni. |
-| Pre-commit | Jalankan lint dan test sebelum commit. |
-| CI | GitHub Actions: install, lint, test, compile. |
-| Deployment | systemd service atau Docker Compose dengan `restart: unless-stopped`. |
-| Logging produksi | Arahkan log ke journald atau file dengan rotasi. |
-| Remote Git | Tambahkan remote dan push repo. |
-| Runbook | Dokumentasikan deploy, restart, dan rotasi token di README. |
-
-### P3 — Fitur jangka panjang
+### Later - P3
 
 | Item | Detail |
 |---|---|
@@ -554,12 +377,26 @@ Playlist handling:
 | Database | SQLite untuk fitur tugas, reminder, atau data kelas jika dibutuhkan. |
 | Monitoring | Health check proses dan notifikasi jika bot mati. |
 | Admin commands | Command khusus owner untuk reload cog dan melihat status. |
+| Peringkat pencarian musik | Gunakan metadata untuk memilih hasil `ytsearch` yang lebih relevan. |
+
+### Riwayat milestone
+
+- 2026-12-07/08: fondasi musik, fallback Spotify -> SoundCloud, dan test musik awal.
+- 2026-12-09: dukungan playlist YouTube dan Spotify.
+- 2026-12-10: perbaikan kontrol voice dan idle disconnect.
+- 2026-12-14: tautan lagu di embed, antrean playlist lazy, prefetch, dan retry stream.
+- 2026-12-15: skip vote dan forceskip.
+- 2026-12-16: autoplay rekomendasi YouTube.
+- 2026-12-17: refactor package `cogs/music/`, retry stream, Docker Compose, `requirements.txt`, dan panduan Bot-Hosting.
+- 2026-12-19: quality gate Ruff, pre-commit, dan GitHub Actions CI.
 
 ## 13. Definition of Done
 
 Sebuah perubahan dianggap selesai jika:
 
 - Kode berhasil dikompilasi.
+- `poetry run ruff check .` dan `poetry run ruff format --check .` lolos.
+- `poetry run pytest` lolos.
 - Semua cog berhasil dimuat.
 - Command terkait diuji minimal secara manual di server test.
 - Error API memiliki fallback yang jelas.

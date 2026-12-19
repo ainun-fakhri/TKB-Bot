@@ -173,10 +173,13 @@ tests/
   test_help.py     # test helper command help
   test_music.py    # test klasifikasi input, metadata, antrean, track lazy, prefetch
   test_music_package.py # test loader package cog dan registrasi command musik
+  test_skip_vote.py # test logika vote skip
+.github/workflows/ci.yml # CI: compile, lint, format check, pytest (Python 3.11 & 3.14)
+.pre-commit-config.yaml  # hook Ruff dan pytest sebelum commit
 Dockerfile         # multi-stage image runtime
 .dockerignore      # file yang dikecualikan dari build context
 docker-compose.yml # deploy lokal dengan Docker Compose
-pyproject.toml     # metadata dan dependency Poetry
+pyproject.toml     # metadata, dependency, konfigurasi pytest dan ruff
 poetry.lock        # lockfile Poetry
 requirements.txt   # dependency untuk deployment Python non-Docker
 ```
@@ -392,12 +395,25 @@ biasanya `Requested format is not available` atau `No suitable extractor`.
 Log musik memakai logger `tkb-bot.music`, sehingga error ekstraksi dan playback
 bisa difilter dari log utama.
 
-## Menjalankan test
+## Kualitas kode dan test
+
+Jalankan pemeriksaan yang sama dengan CI secara lokal:
 
 ```bash
+poetry run ruff check .
+poetry run ruff format --check .
 poetry run pytest
 ```
 
-Test musik memakai `AudioSource` palsu, jadi `pytest` tidak membutuhkan
-`ffmpeg` dan tidak membuka koneksi jaringan. `ffmpeg` hanya diperlukan saat
-bot benar-benar memutar audio.
+Pasang hook pre-commit agar Ruff dan pytest berjalan sebelum setiap commit:
+
+```bash
+poetry run pre-commit install
+poetry run pre-commit run --all-files
+```
+
+GitHub Actions menjalankan `compileall`, `ruff check`, `ruff format --check`,
+dan `pytest` pada Python 3.11 dan 3.14 untuk push ke `main` serta pull request.
+CI tidak membutuhkan token Discord, jaringan, atau `ffmpeg`. Test musik memakai
+`AudioSource` palsu, sedangkan smoke test `scripts/check_music.py` tetap
+dijalankan manual. `ffmpeg` hanya diperlukan saat bot benar-benar memutar audio.
