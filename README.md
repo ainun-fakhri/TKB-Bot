@@ -31,7 +31,7 @@ Prefix default: `>`
 | `>shuffle` | Acak urutan antrean lagu |
 | `>autoplay` (`>ap`) | Nyalakan/matikan rekomendasi YouTube otomatis saat antrean habis; `on`, `off`, atau `status` |
 
-Hanya `>nrp` yang aktif di `cogs/productive.py`; command akademik lainnya masih dinonaktifkan (dikomentari).
+Hanya `>nrp` yang tersedia di `cogs/productive.py`; command akademik lain sudah dihapus.
 
 **Fitur musik**: `>play`, `>join`, `>pause`, `>resume`, `>skip`, `>forceskip` (`>fs`), `>stop`, `>queue`, `>np`, `>volume`, `>leave`, `>remove`, `>shuffle`, dan `>autoplay` (`>ap`) sudah aktif.
 Putar lagu dari judul, link YouTube, atau link Spotify. Jika YouTube gagal, bot memakai

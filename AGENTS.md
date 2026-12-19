@@ -280,9 +280,9 @@ Aturan:
 
 ## 11. Known Issues dan Batasan
 
-- `cogs/productive.py`: hanya command `nrp` yang aktif; command lain masih dikomentari.
-  File ini memuat kontak dosen dan NRP mahasiswa sehingga perlu evaluasi sebelum
-  command lain diaktifkan.
+- `cogs/productive.py`: hanya command `nrp` yang tersedia; command akademik lain
+  dan data kontak dosen sudah dihapus. `>nrp` masih menampilkan NRP dan nama
+  mahasiswa di channel.
 - Response API `quote`, `cat`, dan `sholat` sudah divalidasi strukturnya.
 - `sholat` memakai API myquran v3 dan dropdown provinsi → kab/kota. Data lokasi
   disimpan statis di `data/sholat_locations.json` karena endpoint daftar kota v3
@@ -338,7 +338,7 @@ Terakhir diperbarui: 2026-12-19.
 - HTTP async `aiohttp` dengan timeout, error handling, cooldown, cache quote 60 detik, serta validasi response `quote`/`cat`/`sholat`.
 - `zoneinfo` menggantikan `pytz`, konfigurasi terpusat di `config.py`, type hint/docstring, rename class `Fun`/`Productive`, dan penyederhanaan `nh`.
 - `>sholat` memakai myQuran v3 dengan dropdown provinsi/kota dari `data/sholat_locations.json`.
-- `>nrp` aktif; command akademik lain di `cogs/productive.py` masih dikomentari.
+- `>nrp` aktif; command akademik lain di `cogs/productive.py` sudah dihapus.
 - Musik: package `cogs/music/` dengan `>play`, `>join`, `>pause`, `>resume`, `>skip`, `>forceskip`, `>stop`, `>queue`, `>np`, `>volume`, `>leave`, `>remove`, `>shuffle`, dan `>autoplay`.
 - Sumber musik: YouTube -> metadata Spotify (Web API atau oEmbed) -> SoundCloud; playlist YouTube/Spotify dimuat lazy, prefetch 3 track, batas durasi 15 menit, antrean 100 track.
 - Kontrol voice: skip vote, forceskip, idle disconnect 5 menit, empty-channel disconnect 3 menit, pemulihan voice, dan retry stream setelah kegagalan ffmpeg.
@@ -357,9 +357,7 @@ Terakhir diperbarui: 2026-12-19.
 
 ### Now - prioritas aktif
 
-1. **Keputusan `cogs/productive.py`**
-   - Rekomendasi: pertahankan hanya `>nrp` sebagai fitur yang didukung dan arsipkan command akademik lain yang masih dikomentari, atau aktifkan kembali hanya jika datanya sudah ditinjau.
-   - Jangan menghapus file/command tanpa keputusan eksplisit.
+Tidak ada; prioritas aktif berikutnya ada di Next.
 
 ### Next - setelah quality gate
 
@@ -389,6 +387,7 @@ Terakhir diperbarui: 2026-12-19.
 - 2026-12-16: autoplay rekomendasi YouTube.
 - 2026-12-17: refactor package `cogs/music/`, retry stream, Docker Compose, `requirements.txt`, dan panduan Bot-Hosting.
 - 2026-12-19: quality gate Ruff, pre-commit, dan GitHub Actions CI.
+- 2026-12-19: keputusan `cogs/productive.py` — hanya `>nrp` dipertahankan, command akademik lain dan data pribadi dihapus.
 
 ## 13. Definition of Done
 
