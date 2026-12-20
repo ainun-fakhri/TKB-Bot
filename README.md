@@ -398,6 +398,11 @@ GitHub Actions menjalankan `poetry check --lock`, `compileall`, `ruff check`,
 `ruff format --check`, dan `pytest` pada Python 3.11 dan 3.14 untuk push ke `main`
 serta pull request. Test juga memeriksa agar `requirements.txt` tetap sinkron
 dengan dependency di `pyproject.toml`.
+
+Dependabot berjalan mingguan untuk dependency Python
+(`pyproject.toml`/`poetry.lock`/`requirements.txt`), GitHub Actions, dan hook
+pre-commit. PR Dependabot wajib lolos CI; jika `poetry.lock` berubah, pastikan
+`requirements.txt` tetap sinkron dengan `pyproject.toml`.
 CI tidak membutuhkan token Discord, jaringan, atau `ffmpeg`. Test musik memakai
 `AudioSource` palsu, sedangkan smoke test `scripts/check_music.py` tetap
 dijalankan manual. `ffmpeg` hanya diperlukan saat bot benar-benar memutar audio.

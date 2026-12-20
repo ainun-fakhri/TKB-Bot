@@ -336,7 +336,7 @@ Aturan:
 
 ## 12. Roadmap Perbaikan dan Fitur
 
-Terakhir diperbarui: 2026-12-19.
+Terakhir diperbarui: 2026-12-20.
 
 ### Kondisi saat ini
 
@@ -369,7 +369,7 @@ Tidak ada; prioritas aktif berikutnya ada di Next.
 
 ### Next - setelah quality gate
 
-1. **Pemeliharaan dependency**: pantau dukungan `discord.py` untuk `davey` 0.2 lalu lepas pin; pertimbangkan update dependency otomatis setelah CI aktif.
+1. **Pemeliharaan dependency**: Dependabot mingguan aktif untuk dependency Python, GitHub Actions, dan pre-commit. Lepas pin `davey` saat `discord.py > 2.7.1` rilis: perbarui `pyproject.toml`, jalankan `poetry lock`, sinkronkan `requirements.txt`, jalankan test, uji voice live dengan minimal 2 akun, perbarui README/AGENTS, lalu hapus ignore `davey` di `.github/dependabot.yml`.
 2. **Runbook operator**: pastikan rotasi token, restart, rollback dependency, dan kebutuhan `ffmpeg` untuk deployment saat ini (Docker Compose/server) terdokumentasi dengan langkah konkret.
 
 ### Later - P3
