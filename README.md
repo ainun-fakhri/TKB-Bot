@@ -91,29 +91,6 @@ poetry install
 poetry run python main.py
 ```
 
-## Bot-Hosting
-
-Bot-Hosting memakai runtime Python dan memasang dependency dari `requirements.txt`.
-Gunakan Archive bila GitHub menampilkan `fatal: mismatched algorithms: client sha1; server sha256`.
-
-1. Buat **New deployment → Application → Archive**.
-2. Upload archive project yang berisi `main.py` dan `requirements.txt` di root.
-3. Pilih **Python**, versi **3.11** atau lebih baru, isi nama deployment, lalu klik **Launch deployment**.
-4. Buka **Startup** dan isi **Entry file** `main.py`; biarkan **Start command** `Default`.
-5. Buka **Environment**, tambah `TOKEN` sebagai **Secret**. Tambah `SPOTIFY_CLIENT_ID` dan `SPOTIFY_CLIENT_SECRET` bila diperlukan.
-6. Aktifkan **Message Content Intent** di Discord Developer Portal.
-7. Klik **Start** atau **Restart**, lalu periksa **Console**.
-
-Jangan upload `.env`, token, cache, atau folder `.git`. Bot musik juga membutuhkan `ffmpeg`; pastikan runtime Bot-Hosting menyediakannya sebelum memakai command musik.
-
-Contoh archive tanpa secret:
-
-```bash
-tar --exclude='.env' --exclude='.git' --exclude='__pycache__' --exclude='.pytest_cache' --exclude='*.pyc' -czf tkb-bot.tar.gz .
-```
-
-Jika memakai GitHub, pilih **Application → GitHub**, gunakan repository `https://github.com/ainun-fakhri/TKB-Bot` dan branch `main`. Aktifkan **Pull automatically at every restart** bila ingin restart mengambil commit terbaru.
-
 ## Docker
 
 Deploy di server dengan Docker Compose. Image di-build lokal dan konfigurasi tetap di `.env` host.

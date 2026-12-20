@@ -91,7 +91,7 @@ cp .env.example .env
 chmod 600 .env
 ```
 
-Deployment Python non-Docker memakai `requirements.txt` dari root project. Bot-Hosting memakai runtime Python, entry file `main.py`, dan environment variable `TOKEN` sebagai secret; `.env` tidak perlu di-upload.
+Deployment Python non-Docker memakai `requirements.txt` dari root project.
 
 Pastikan `poetry` tersedia di `PATH`. Jika belum, install sesuai dokumentasi resmi
 Poetry terlebih dahulu.
@@ -355,7 +355,7 @@ Terakhir diperbarui: 2026-12-19.
 - Test offline untuk musik, help, utils, skip vote, loader package, command API `fun`/`sholat`, `on_command_error`, dan sinkronisasi packaging (`pytest`, tanpa jaringan/`ffmpeg`).
 - Quality gate: Ruff lint/format, pre-commit (Ruff + pytest), dan GitHub Actions CI pada Python 3.11 dan 3.14 untuk push ke `main` dan pull request.
 - Metadata project memakai PEP 621 (`[project]`); Poetry dipin ke 2.5.2 di CI dan Docker, dan `requirements.txt` disinkronkan dengan `[project].dependencies` lewat test packaging.
-- Deployment Docker Compose multi-stage (ffmpeg, Deno, non-root, log rotation, `restart: unless-stopped`) dan Bot-Hosting via `requirements.txt`.
+- Deployment Docker Compose multi-stage (ffmpeg, Deno, non-root, log rotation, `restart: unless-stopped`) dan dukungan deployment Python non-Docker via `requirements.txt`.
 - Smoke test `scripts/check_music.py` dan runbook update `yt-dlp` di README.
 
 **Belum ada / batasan**
@@ -370,7 +370,7 @@ Tidak ada; prioritas aktif berikutnya ada di Next.
 ### Next - setelah quality gate
 
 1. **Pemeliharaan dependency**: pantau dukungan `discord.py` untuk `davey` 0.2 lalu lepas pin; pertimbangkan update dependency otomatis setelah CI aktif.
-2. **Runbook operator**: pastikan rotasi token, restart, rollback dependency, dan kebutuhan `ffmpeg` di Bot-Hosting terdokumentasi dengan langkah konkret.
+2. **Runbook operator**: pastikan rotasi token, restart, rollback dependency, dan kebutuhan `ffmpeg` untuk deployment saat ini (Docker Compose/server) terdokumentasi dengan langkah konkret.
 
 ### Later - P3
 
@@ -391,7 +391,7 @@ Tidak ada; prioritas aktif berikutnya ada di Next.
 - 2026-12-14: tautan lagu di embed, antrean playlist lazy, prefetch, dan retry stream.
 - 2026-12-15: skip vote dan forceskip.
 - 2026-12-16: autoplay rekomendasi YouTube.
-- 2026-12-17: refactor package `cogs/music/`, retry stream, Docker Compose, `requirements.txt`, dan panduan Bot-Hosting.
+- 2026-12-17: refactor package `cogs/music/`, retry stream, Docker Compose, dan `requirements.txt`.
 - 2026-12-19: quality gate Ruff, pre-commit, dan GitHub Actions CI.
 - 2026-12-19: keputusan `cogs/productive.py` — hanya `>nrp` dipertahankan, command akademik lain dan data pribadi dihapus.
 - 2026-12-19: migrasi metadata project ke PEP 621, pin Poetry 2.5.2 di CI, dan test sinkronisasi `requirements.txt`.
