@@ -12,7 +12,7 @@ dependencies = [
     # tidak pernah siap dan audio tidak terdengar. Lepas pin ini setelah
     # discord.py mendukung davey 0.2 (Rapptz/discord.py#10548).
     "davey>=0.1.7,<0.2.0",
-    "yt-dlp>=2026.12.6",
+    "yt-dlp>=2026.12.12",
 ]
 
 [tool.poetry]
