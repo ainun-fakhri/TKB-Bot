@@ -340,8 +340,11 @@ dengan pesan.
 
 - `>stop` hanya menghentikan lagu; autoplay tetap aktif dan akan mengisi ulang
   antrean saat lagu baru diputar.
-- Permintaan pengguna lewat `>play` selalu masuk antrean **sebelum** lagu
-  autoplay, dan urutan antar pengguna tetap FIFO.
+- Lagu rekomendasi autoplay tidak ditampilkan di `>queue` dan tidak dihitung
+  sebagai posisi `>remove`; antrean yang terlihat hanya berisi permintaan pengguna.
+- Permintaan pengguna lewat `>play` atau playlist membuang rekomendasi autoplay
+  lama dari antrean, lalu urutan antar pengguna tetap FIFO. Rekomendasi
+  berikutnya diambil dari lagu baru yang diputar pengguna sebagai seed.
 - Keluar dari voice channel (termasuk disconnect otomatis karena channel kosong
   atau gagal memulihkan koneksi) mematikan autoplay dan membersihkan riwayatnya;
   nyalakan ulang setelah `>join`.

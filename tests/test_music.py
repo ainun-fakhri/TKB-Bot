@@ -12,6 +12,7 @@ import utils
 from cogs.music import (
     Music,
     MusicPlayer,
+    MusicQueueView,
     Track,
     autoplay_candidates,
     first_entry,
@@ -261,7 +262,7 @@ def test_disconnect_resets_autoplay_state() -> None:
     asyncio.run(run())
 
 
-def test_insert_request_places_track_before_autoplay_tracks() -> None:
+def test_insert_request_clears_old_autoplay_tracks() -> None:
     player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
     first = Track(title="A")
     autoplay = Track(title="X", source="autoplay")
@@ -269,16 +270,43 @@ def test_insert_request_places_track_before_autoplay_tracks() -> None:
 
     position = player.insert_request(Track(title="B"))
 
-    assert [track.title for track in player.queue] == ["A", "B", "X"]
+    assert [track.title for track in player.queue] == ["A", "B"]
     assert position == 2
 
 
-def test_insert_request_goes_to_front_when_queue_has_only_autoplay() -> None:
+def test_insert_request_drops_autoplay_when_queue_has_only_autoplay() -> None:
     player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
     player.queue.append(Track(title="X", source="autoplay"))
 
     assert player.insert_request(Track(title="A")) == 1
-    assert [track.title for track in player.queue] == ["A", "X"]
+    assert [track.title for track in player.queue] == ["A"]
+
+
+def test_visible_queue_excludes_autoplay_tracks() -> None:
+    player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
+    player.queue.extend(
+        [
+            Track(title="A"),
+            Track(title="X", source="autoplay"),
+            Track(title="B"),
+        ]
+    )
+
+    assert [track.title for track in player.visible_queue()] == ["A", "B"]
+
+
+def test_clear_autoplay_tracks_keeps_user_tracks() -> None:
+    player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
+    player.queue.extend(
+        [
+            Track(title="A"),
+            Track(title="X", source="autoplay"),
+            Track(title="B"),
+        ]
+    )
+
+    assert player.clear_autoplay_tracks() == 1
+    assert [track.title for track in player.queue] == ["A", "B"]
 
 
 def test_insert_request_raises_when_queue_is_full() -> None:
@@ -302,6 +330,24 @@ def test_shuffle_queue_reorders_upcoming_tracks(
     assert player.shuffle_queue() == 3
     assert [track.title for track in player.queue] == ["c", "b", "a"]
     assert player.current.title == "aktif"
+
+
+def test_shuffle_queue_keeps_autoplay_tracks_at_end(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
+    player.queue.extend(
+        [
+            _track("a"),
+            _track("b"),
+            Track(title="X", source="autoplay"),
+        ]
+    )
+
+    monkeypatch.setattr("random.shuffle", lambda items: items.reverse())
+
+    assert player.shuffle_queue() == 2
+    assert [track.title for track in player.queue] == ["b", "a", "X"]
 
 
 def test_shuffle_queue_needs_two_tracks() -> None:
@@ -2250,6 +2296,24 @@ def test_autoplay_refill_adds_two_tracks_and_continues(
     asyncio.run(run())
 
 
+def test_play_next_user_track_clears_queued_autoplay(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, channel, _, cog, player = _voice_setup()
+        player.voice_client = FakeVoiceClient(channel)
+        user_track = _track("Diminta")
+        player.queue.extend([user_track, Track(title="Lama", source="autoplay")])
+        monkeypatch.setattr(cog, "schedule_prefetch", lambda p: None)
+
+        await cog.play_next(player, FakeTextChannel())
+
+        assert player.current is user_track
+        assert player.queue == []
+
+    asyncio.run(run())
+
+
 def test_autoplay_refill_stops_when_nothing_playable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -2629,7 +2693,7 @@ def test_play_assigns_requester_to_single_track(
     asyncio.run(run())
 
 
-def test_play_enqueues_request_before_autoplay_track(
+def test_play_clears_old_autoplay_recommendations(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def run() -> None:
@@ -2649,7 +2713,64 @@ def test_play_enqueues_request_before_autoplay_track(
 
         await cog.play.callback(cog, ctx, query="lagu")
 
-        assert [track.title for track in player.queue] == ["Diminta", "Rekomendasi"]
+        assert [track.title for track in player.queue] == ["Diminta"]
+
+    asyncio.run(run())
+
+
+def test_queue_view_hides_autoplay_tracks() -> None:
+    player = MusicPlayer(guild_id=1, cog=None)  # type: ignore[arg-type]
+    player.queue.extend(
+        [
+            _track("A"),
+            Track(title="Rekomendasi", source="autoplay"),
+            _track("B"),
+        ]
+    )
+    view = MusicQueueView(author_id=1, player=player, prefix=">")
+
+    embed = view._build_queue_embed()
+
+    assert view._get_total_pages() == 1
+    assert embed.title == "\U0001f4cb Antrean (2 track)"
+    assert "A" in embed.description
+    assert "B" in embed.description
+    assert "Rekomendasi" not in embed.description
+
+
+def test_queue_command_treats_only_autoplay_as_empty() -> None:
+    async def run() -> None:
+        _, channel, ctx, cog, player = _voice_setup()
+        cog.players[ctx.guild.id] = player
+        player.voice_client = FakeVoiceClient(channel)
+        player.current = _track("A")
+        player.autoplay = True
+        player.queue.append(Track(title="Rekomendasi", source="autoplay"))
+
+        await cog.queue.callback(cog, ctx)
+
+        assert any("Antrean kosong" in str(m) for m in ctx.channel.messages)
+        assert not any(isinstance(m, discord.Embed) for m in ctx.channel.messages)
+
+    asyncio.run(run())
+
+
+def test_remove_uses_visible_queue_positions() -> None:
+    async def run() -> None:
+        _, channel, ctx, cog, player = _voice_setup()
+        cog.players[ctx.guild.id] = player
+        player.voice_client = FakeVoiceClient(channel)
+        player.queue.extend(
+            [
+                _track("A"),
+                Track(title="Rekomendasi", source="autoplay"),
+                _track("B"),
+            ]
+        )
+
+        await cog.remove.callback(cog, ctx, position=2)
+
+        assert [track.title for track in player.queue] == ["A", "Rekomendasi"]
 
     asyncio.run(run())
 
@@ -2795,6 +2916,40 @@ def test_play_spotify_playlist_builds_lazy_tracks_without_resolving(
         assert any(
             field.name == "Dilewati" and field.value == "1" for field in embed.fields
         )
+
+    asyncio.run(run())
+
+
+def test_playlist_handler_clears_autoplay_before_capacity_check(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        _, channel, ctx, cog, player = _voice_setup()
+        player.voice_client = FakeVoiceClient(channel)
+        player.queue.extend(
+            Track(title=f"Rekomendasi {index}", source="autoplay")
+            for index in range(config.MUSIC_MAX_QUEUE)
+        )
+        lazy = [
+            Track(
+                title="A",
+                query=utils.MusicQuery(kind="youtube", value="u1"),
+            )
+        ]
+
+        async def fake_fetch(playlist_id, limit):
+            assert limit == config.MUSIC_MAX_QUEUE
+            return lazy, 0
+
+        async def fake_play_next(p, c):
+            return None
+
+        monkeypatch.setattr(cog, "fetch_youtube_playlist", fake_fetch)
+        monkeypatch.setattr(cog, "play_next", fake_play_next)
+
+        await cog._play_youtube_playlist(ctx, player, "PL123")
+
+        assert [track.title for track in player.queue] == ["A"]
 
     asyncio.run(run())
 

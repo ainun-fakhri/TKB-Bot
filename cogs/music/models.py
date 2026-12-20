@@ -93,6 +93,16 @@ class MusicPlayer:
                 "Tunggu track selesai atau gunakan `>skip`."
             )
 
+    def visible_queue(self) -> list[Track]:
+        """Track antrean yang ditampilkan ke pengguna (tanpa autoplay)."""
+        return [track for track in self.queue if track.source != "autoplay"]
+
+    def clear_autoplay_tracks(self) -> int:
+        """Hapus rekomendasi autoplay yang belum diputar; kembalikan jumlahnya."""
+        before = len(self.queue)
+        self.queue[:] = [track for track in self.queue if track.source != "autoplay"]
+        return before - len(self.queue)
+
     def add_to_queue(self, track: Track) -> int:
         """Tambah track ke ujung antrean, kembalikan posisi."""
         self._ensure_queue_space()
@@ -100,21 +110,21 @@ class MusicPlayer:
         return len(self.queue)
 
     def insert_request(self, track: Track) -> int:
-        """Sisipkan permintaan pengguna sebelum track autoplay pertama."""
+        """Sisipkan permintaan pengguna dan buang rekomendasi autoplay lama."""
+        self.clear_autoplay_tracks()
         self._ensure_queue_space()
-        index = 0
-        for position, queued in enumerate(self.queue):
-            if queued.source != "autoplay":
-                index = position + 1
-        self.queue.insert(index, track)
-        return index + 1
+        self.queue.append(track)
+        return len(self.queue)
 
     def shuffle_queue(self) -> int:
-        """Acak antrean lagu yang belum diputar; kembalikan jumlah lagu."""
-        if len(self.queue) < 2:
+        """Acak antrean lagu pengguna; track autoplay tetap di belakang."""
+        visible = self.visible_queue()
+        if len(visible) < 2:
             return 0
-        random.shuffle(self.queue)
-        return len(self.queue)
+        hidden = [track for track in self.queue if track.source == "autoplay"]
+        random.shuffle(visible)
+        self.queue[:] = visible + hidden
+        return len(visible)
 
     def remember_played(self, video_id: str) -> None:
         """Catat ID video yang sudah diputar, batasi riwayat secara FIFO."""

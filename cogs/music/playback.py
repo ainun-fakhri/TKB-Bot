@@ -63,6 +63,8 @@ class PlaybackMixin:
                 continue
             player.cancel_idle_disconnect()
             track = player.queue.pop(0)
+            if track.source != "autoplay":
+                player.clear_autoplay_tracks()
             resolved: Optional[Track] = track
 
             if not track.is_resolved:
@@ -219,11 +221,10 @@ class PlaybackMixin:
                         name="Durasi", value=track.duration_text, inline=True
                     )
                     embed.add_field(name="Uploader", value=track.uploader, inline=True)
+                    visible = player.visible_queue()
                     embed.add_field(
                         name="Antrean",
-                        value=(
-                            f"{len(player.queue)} track" if player.queue else "kosong"
-                        ),
+                        value=f"{len(visible)} track" if visible else "kosong",
                         inline=True,
                     )
                     if track.thumbnail:
@@ -405,6 +406,7 @@ class PlaybackMixin:
         playlist_id: str,
     ) -> None:
         """Isi antrean dengan daftar playlist YouTube secara instan."""
+        player.clear_autoplay_tracks()
         remaining = config.MUSIC_MAX_QUEUE - len(player.queue)
         if remaining <= 0:
             await ctx.send(
@@ -478,6 +480,7 @@ class PlaybackMixin:
         playlist_id: str,
     ) -> None:
         """Isi antrean dengan metadata playlist Spotify secara instan."""
+        player.clear_autoplay_tracks()
         remaining = config.MUSIC_MAX_QUEUE - len(player.queue)
         if remaining <= 0:
             await ctx.send(

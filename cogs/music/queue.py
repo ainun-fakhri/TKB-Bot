@@ -40,10 +40,11 @@ class MusicQueueView(discord.ui.View):
         self.message = message
 
     def _get_total_pages(self) -> int:
-        """Hitung total halaman berdasarkan panjang antrean."""
-        if not self.player.queue:
+        """Hitung total halaman berdasarkan panjang antrean terlihat."""
+        visible = self.player.visible_queue()
+        if not visible:
             return 1
-        return (len(self.player.queue) + QUEUE_PAGE_SIZE - 1) // QUEUE_PAGE_SIZE
+        return (len(visible) + QUEUE_PAGE_SIZE - 1) // QUEUE_PAGE_SIZE
 
     def _build_queue_embed(self) -> discord.Embed:
         """Buat embed antrean untuk halaman saat ini."""
@@ -51,7 +52,8 @@ class MusicQueueView(discord.ui.View):
         start_idx = self.page * QUEUE_PAGE_SIZE
         end_idx = start_idx + QUEUE_PAGE_SIZE
 
-        tracks = self.player.queue[start_idx:end_idx]
+        visible = self.player.visible_queue()
+        tracks = visible[start_idx:end_idx]
 
         lines = []
         for i, track in enumerate(tracks, start=start_idx + 1):
@@ -62,7 +64,7 @@ class MusicQueueView(discord.ui.View):
         description = "\n".join(lines) if lines else "(kosong)"
 
         embed = discord.Embed(
-            title=f"\U0001f4cb Antrean ({len(self.player.queue)} track)",
+            title=f"\U0001f4cb Antrean ({len(visible)} track)",
             description=description,
             colour=EMBED_COLOUR,
         )
@@ -177,7 +179,7 @@ class QueueMixin:
     async def queue(self, ctx: commands.Context) -> None:
         player = self.get_player(ctx.guild)
         player.refresh_state()
-        if not player.queue:
+        if not player.visible_queue():
             if player.autoplay:
                 if player.current:
                     await ctx.send(
@@ -246,19 +248,22 @@ class QueueMixin:
         player = self.get_player(ctx.guild)
         player.refresh_state()
 
-        if not player.queue:
+        visible = player.visible_queue()
+        if not visible:
             await ctx.send("\u274c Antrean kosong.")
             return
 
         # Validasi posisi (user input adalah 1-indexed)
-        if position < 1 or position > len(player.queue):
-            await ctx.send(
-                f"\u274c Nomor antrean harus antara 1 dan {len(player.queue)}."
-            )
+        if position < 1 or position > len(visible):
+            await ctx.send(f"\u274c Nomor antrean harus antara 1 dan {len(visible)}.")
             return
 
-        # Convert ke 0-indexed
-        removed_track = player.queue.pop(position - 1)
+        # Convert ke 0-indexed pada antrean terlihat, lalu hapus dari antrean asli
+        target = visible[position - 1]
+        index = next(
+            index for index, track in enumerate(player.queue) if track is target
+        )
+        removed_track = player.queue.pop(index)
 
         await ctx.send(
             f"\u2705 Lagu dihapus: **{removed_track.title}** - {removed_track.uploader}"
