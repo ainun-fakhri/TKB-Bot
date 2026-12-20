@@ -357,6 +357,7 @@ Terakhir diperbarui: 2026-12-20.
 - Metadata project memakai PEP 621 (`[project]`); Poetry dipin ke 2.5.2 di CI dan Docker, dan `requirements.txt` disinkronkan dengan `[project].dependencies` lewat test packaging.
 - Deployment Docker Compose multi-stage (ffmpeg, Deno, non-root, log rotation, `restart: unless-stopped`) dan dukungan deployment Python non-Docker via `requirements.txt`.
 - Smoke test `scripts/check_music.py` dan runbook update `yt-dlp` di README.
+- Runbook operator di README: restart/update kode, rollback kode dan dependency, serta verifikasi `ffmpeg` dan Deno untuk Docker Compose dan non-Docker.
 
 **Belum ada / batasan**
 
@@ -370,7 +371,6 @@ Tidak ada; prioritas aktif berikutnya ada di Next.
 ### Next - setelah quality gate
 
 1. **Pemeliharaan dependency**: Dependabot mingguan aktif untuk dependency Python, GitHub Actions, dan pre-commit. Lepas pin `davey` saat `discord.py > 2.7.1` rilis: perbarui `pyproject.toml`, jalankan `poetry lock`, sinkronkan `requirements.txt`, jalankan test, uji voice live dengan minimal 2 akun, perbarui README/AGENTS, lalu hapus ignore `davey` di `.github/dependabot.yml`.
-2. **Runbook operator**: pastikan rotasi token, restart, rollback dependency, dan kebutuhan `ffmpeg` untuk deployment saat ini (Docker Compose/server) terdokumentasi dengan langkah konkret.
 
 ### Later - P3
 
@@ -396,6 +396,7 @@ Tidak ada; prioritas aktif berikutnya ada di Next.
 - 2026-12-19: keputusan `cogs/productive.py` — hanya `>nrp` dipertahankan, command akademik lain dan data pribadi dihapus.
 - 2026-12-19: migrasi metadata project ke PEP 621, pin Poetry 2.5.2 di CI, dan test sinkronisasi `requirements.txt`.
 - 2026-12-19: test offline untuk `fun`, `sholat`, dan `on_command_error`.
+- 2026-12-20: Dependabot untuk dependency Python/Actions/pre-commit dan runbook operator di README.
 
 ## 13. Definition of Done
 

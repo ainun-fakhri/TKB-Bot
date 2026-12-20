@@ -117,6 +117,82 @@ Catatan:
 - `TOKEN` kosong membuat container keluar dengan kode 1; dengan `restart: unless-stopped` Compose akan mencoba ulang.
 - Setelah update kode: jalankan `docker compose up -d --build`.
 
+## Runbook operator
+
+### Restart dan update kode
+
+Docker Compose:
+
+```bash
+git pull
+docker compose up -d --build
+docker compose logs -f bot
+```
+
+Server non-Docker/systemd (ganti `tkb-bot` dengan nama service):
+
+```bash
+poetry install --no-root
+sudo systemctl restart tkb-bot
+journalctl -u tkb-bot -f
+```
+
+Update dependency:
+
+```bash
+poetry update <paket>
+# atau setelah mengubah pyproject.toml
+poetry lock
+poetry run pytest
+```
+
+Jika dependency berubah, sinkronkan `requirements.txt` dengan `pyproject.toml`
+(test packaging akan gagal bila tidak sinkron), lalu restart atau build ulang bot.
+
+### Rollback
+
+Rollback kode ke commit stabil:
+
+```bash
+git revert <commit>
+# atau checkout commit yang diketahui stabil
+docker compose up -d --build
+```
+
+Untuk deployment non-Docker, jalankan `poetry install --no-root` lalu restart
+service.
+
+Rollback dependency:
+
+```bash
+poetry add "nama-paket==versi-lama"
+poetry run pytest
+```
+
+Commit perubahan `pyproject.toml` dan `poetry.lock`, sinkronkan
+`requirements.txt`, lalu build/restart. Untuk `yt-dlp`, ikuti runbook khusus di
+bagian update `yt-dlp`.
+
+### Verifikasi ffmpeg dan Deno
+
+Docker:
+
+```bash
+docker compose exec bot ffmpeg -version
+docker compose exec bot deno --version
+```
+
+Non-Docker:
+
+```bash
+ffmpeg -version
+deno --version
+```
+
+Pastikan `PATH` service systemd mencakup lokasi `ffmpeg`. Jika `ffmpeg` tidak
+tersedia, bot tetap bisa online tetapi join voice tanpa suara atau mencatat
+`ffmpeg not found`.
+
 ## Struktur
 
 ```
