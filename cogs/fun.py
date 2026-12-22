@@ -56,18 +56,20 @@ class Fun(commands.Cog):
             self.quote_cache.set(result)
             return result
 
-    @commands.command(aliases=["qo"], help="Menampilkan quote random")
+    @commands.hybrid_command(aliases=["qo"], help="Menampilkan quote random")
     @commands.cooldown(
         config.API_COOLDOWN_RATE, config.API_COOLDOWN_PER, commands.BucketType.user
     )
     async def quote(self, ctx: commands.Context) -> None:
+        await ctx.defer()
         await ctx.send(await self._get_quote())
 
-    @commands.command(help="Menampilkan fakta menarik tentang kucing")
+    @commands.hybrid_command(help="Menampilkan fakta menarik tentang kucing")
     @commands.cooldown(
         config.API_COOLDOWN_RATE, config.API_COOLDOWN_PER, commands.BucketType.user
     )
     async def cat(self, ctx: commands.Context) -> None:
+        await ctx.defer()
         try:
             data = await self.fetch_json(config.CAT_FACT_API_URL)
             fact = utils.parse_cat_fact_payload(data)

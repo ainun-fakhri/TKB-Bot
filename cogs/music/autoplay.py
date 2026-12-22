@@ -7,6 +7,7 @@ import logging
 from typing import Any, Collection, Optional
 
 import discord
+from discord import app_commands
 from discord.ext import commands
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadError
@@ -215,9 +216,19 @@ class AutoplayMixin:
 
         return added
 
-    @commands.command(
+    @commands.hybrid_command(
         help="Aktifkan/matikan autoplay rekomendasi YouTube saat antrean habis",
         aliases=["ap"],
+    )
+    @app_commands.describe(
+        action="Tindakan: on, off, atau status; kosongkan untuk toggle"
+    )
+    @app_commands.choices(
+        action=[
+            app_commands.Choice(name="on", value="on"),
+            app_commands.Choice(name="off", value="off"),
+            app_commands.Choice(name="status", value="status"),
+        ]
     )
     async def autoplay(
         self,

@@ -11,7 +11,7 @@ class Nsfw(commands.Cog):
     def __init__(self, client: commands.Bot) -> None:
         self.client = client
 
-    @commands.command(help="Menampilkan link nhentai acak (NSFW)")
+    @commands.hybrid_command(help="Menampilkan link nhentai acak (NSFW)")
     async def nh(self, ctx: commands.Context) -> None:
         if not utils.is_nsfw_channel(ctx.channel):
             await ctx.send("BUKAN CHANNEL NSFW!")

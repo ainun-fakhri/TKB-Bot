@@ -21,7 +21,22 @@ log = logging.getLogger("tkb-bot")
 intents = discord.Intents.default()
 intents.message_content = True
 
-client = commands.Bot(
+
+class TkbBot(commands.Bot):
+    """Bot dengan setup hook untuk memuat cog dan sinkronisasi slash command."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._cogs_loaded = False
+
+    async def setup_hook(self) -> None:
+        if not self._cogs_loaded:
+            await load()
+            self._cogs_loaded = True
+        await sync_commands()
+
+
+client = TkbBot(
     command_prefix=config.PREFIX,
     intents=intents,
     help_command=None,
@@ -49,9 +64,20 @@ async def on_command_error(ctx: commands.Context, error: Exception) -> None:
     await ctx.send("Terjadi kesalahan saat menjalankan command.")
 
 
-@client.command(help="Menampilkan ping bot")
+@client.hybrid_command(help="Menampilkan ping bot")
 async def ping(ctx: commands.Context) -> None:
     await ctx.send(f"Ping bot {round(client.latency * 1000)}ms")
+
+
+async def sync_commands() -> int:
+    """Sinkronkan slash command global; error dicatat tanpa menghentikan bot."""
+    try:
+        synced = await client.tree.sync()
+    except Exception:
+        log.exception("Gagal sinkronisasi slash command")
+        return 0
+    log.info("Synced %d slash command(s)", len(synced))
+    return len(synced)
 
 
 async def load() -> None:
@@ -85,8 +111,6 @@ async def main() -> None:
         raise SystemExit(1)
 
     async with client:
-        await load()
-
         # Retry logic untuk handle transient DNS/network errors saat startup
         max_retries = 3
         for attempt in range(1, max_retries + 1):

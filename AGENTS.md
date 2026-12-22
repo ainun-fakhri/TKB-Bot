@@ -9,6 +9,7 @@ TKB-Bot adalah bot Discord untuk kelas TKB. Bot berjalan sebagai proses Python b
 di homeserver, tanpa konfigurasi Replit lagi.
 
 - Prefix command: `>`
+- Slash command: `/` (semua command memakai `@commands.hybrid_command`; alias hanya untuk prefix)
 - Entry point: `main.py`
 - Arsitektur: Discord bot berbasis cog (`discord.ext.commands.Cog`)
 - Runtime: Python 3.11+ (sudah diuji dengan Python 3.14)
@@ -36,7 +37,7 @@ Lint, format, pre-commit, dan CI GitHub Actions sudah terpasang.
 Dockerfile              # multi-stage image runtime
 .dockerignore           # file yang dikecualikan dari build context
 docker-compose.yml      # deploy lokal dengan Docker Compose
-main.py                 # entry point, intents, loader cog, ping, error handler
+main.py                 # entry point, intents, loader cog, sync slash command, ping, error handler
 config.py               # konfigurasi terpusat (prefix, timezone, endpoint, cooldown)
 utils.py                # helper murni tanpa I/O (ID galeri, formatter, helper help)
 cogs/
@@ -70,6 +71,7 @@ tests/
   test_fun.py           # test offline command API quote/cat
   test_sholat.py        # test offline lokasi, embed, fallback jadwal sholat
   test_main.py          # test offline on_command_error
+  test_hybrid.py        # test registrasi slash/hybrid command, metadata, sync tree
   test_packaging.py     # test sinkronisasi requirements.txt dan pyproject.toml
 .github/workflows/ci.yml # CI: compile, lint, format check, pytest (Python 3.11 & 3.14)
 .pre-commit-config.yaml  # hook Ruff dan pytest sebelum commit
@@ -79,7 +81,7 @@ README.md               # dokumentasi untuk manusia
 poetry.lock             # lockfile dependency Poetry
 pyproject.toml          # metadata, dependency, konfigurasi pytest dan ruff
 requirements.txt        # dependency deployment Python non-Docker
-docs/superpowers/       # design dan plan perubahan berbasis skill
+docs/rencana-selesai.md # arsip rencana yang sudah diimplementasikan
 ```
 
 ## 4. Setup Lokal
@@ -108,6 +110,20 @@ Poetry terlebih dahulu.
 - Jangan pernah commit `.env`, token, atau data pribadi.
 - `.env` harus memiliki permission `600`.
 - Jika token pernah bocor, rotasi token di Developer Portal.
+
+### Permission Discord
+
+- Undang bot dengan scope OAuth2 `bot` dan `applications.commands` agar slash
+  command tersedia di server.
+- Permission minimal bot: `View Channels`, `Send Messages`, `Embed Links`,
+  `Read Message History`, `Send Messages in Threads` (opsional), serta `Connect`
+  dan `Speak` untuk fitur musik/voice.
+- User yang menjalankan slash command membutuhkan `Send Messages` dan
+  `Use Application Commands` di channel tersebut.
+- Jika muncul `Missing Permissions` (403/50013), periksa role bot, overwrite
+  channel/category, dan Integrations server. Invite ulang bot tidak perlu kick;
+  Discord memperbarui permission role terkelola bot sesuai URL, tetapi tidak
+  mengubah overwrite channel.
 
 ## 6. Menjalankan dan Verifikasi
 
@@ -182,10 +198,14 @@ import main
 
 async def check():
     await main.load()
-    print("commands:", sorted(c.name for c in main.client.commands))
+    prefix_commands = {c.name for c in main.client.commands}
+    slash_commands = {c.name for c in main.client.tree.get_commands()}
+    print("commands:", sorted(prefix_commands))
+    print("slash:", sorted(slash_commands))
     print("cogs:", sorted(main.client.cogs))
-    cog = main.client.get_cog("Fun")
-    await cog.cog_unload()
+    print("selisih:", sorted(prefix_commands ^ slash_commands))
+    for cog in list(main.client.cogs.values()):
+        await cog.cog_unload()
     await main.client.close()
 
 asyncio.run(check())
@@ -206,13 +226,15 @@ Jangan menjalankan bot dengan token asli di CI atau automated test.
 python main.py
   -> load .env
   -> setup logging
-  -> buat Bot dengan Intents.default() + message_content
+  -> buat TkbBot (Bot) dengan Intents.default() + message_content
   -> main()
        -> validasi TOKEN
-       -> load semua cogs/*.py
        -> client.start(TOKEN)
+            -> login -> setup_hook()
+                 -> load semua cogs/*.py (sekali)
+                 -> sync_commands() -> client.tree.sync()
   -> on_ready: log bot online
-  -> pesan ">command" -> dispatch ke command/cog
+  -> pesan ">command" atau "/command" -> dispatch ke command/cog
 ```
 
 Setiap file cog harus menyediakan:
@@ -228,7 +250,9 @@ docstring. Setiap command dikelompokkan berdasarkan nama cog melalui
 `HELP_CATEGORY_NAMES` di `config.py`; command baru otomatis muncul di `>help`.
 Kategori yang lebih dari 5 command dipecah menjadi beberapa halaman. Command `>help`
 menampilkan dropdown kategori untuk memilih kategori terlebih dahulu (5 command per halaman).
-`>help <command>` menampilkan detail penggunaan, alias, dan kategori command tersebut.
+`>help <command>` (atau `/help name:<command>`) menampilkan detail penggunaan, alias, dan
+kategori command tersebut. Saat dipanggil lewat slash, help tetap menampilkan usage dengan
+prefix `>` karena alias hanya tersedia di prefix; jangan menampilkan `ctx.prefix` mentah (`/`).
 
 ## 8. Konvensi Kode
 
@@ -241,7 +265,11 @@ menampilkan dropdown kategori untuk memilih kategori terlebih dahulu (5 command 
 - Gunakan `logging`, bukan `print`.
 - Gunakan `pathlib.Path` untuk path, jangan bergantung pada current working directory.
 - Gunakan intent minimal; jangan memakai `discord.Intents.all()` tanpa alasan kuat.
-- Tambahkan `help=` pada setiap command.
+- Tambahkan `help=` pada setiap command (dipakai juga sebagai deskripsi slash, maksimal 100 karakter).
+- Gunakan `@commands.hybrid_command` (bukan `@commands.command`) agar command tersedia di prefix dan slash; pertahankan alias lewat parameter `aliases=[...]`.
+- Tambahkan `@app_commands.describe(...)` untuk setiap parameter slash; gunakan `@app_commands.choices(...)` bila nilainya terbatas (contoh `autoplay`).
+- Untuk command yang membutuhkan waktu (API, voice) panggil `await ctx.defer()` (no-op di prefix) dan kirim respons lewat `ctx.send`/`ctx`, bukan langsung `ctx.channel.send`, agar interaksi slash terjawab.
+- Guard `ctx.guild is None` dengan pesan ramah untuk command khusus server; jangan menambah `guild_only` yang menyembunyikan command jika pola yang ada memakai pengecekan di body.
 - Gunakan cooldown untuk command yang memanggil API eksternal.
 - Pertahankan pengecekan NSFW untuk command `nh`.
 - Utamakan perubahan kecil dan terfokus.
@@ -250,14 +278,17 @@ menampilkan dropdown kategori untuk memilih kategori terlebih dahulu (5 command 
 
 1. Buat file baru di `cogs/`.
 2. Buat class turunan `commands.Cog`.
-3. Tambahkan `help=` pada setiap command.
+3. Gunakan `@commands.hybrid_command` dan tambahkan `help=` pada setiap command.
+   Tambahkan `@app_commands.describe(...)` untuk parameter opsional/wajibnya.
 4. Sediakan fungsi `async def setup(client)`.
 5. Jika memanggil API eksternal, gunakan pola async + timeout + error handling +
-   cooldown yang sudah ada di `cogs/fun.py`.
+   `ctx.defer()` + cooldown yang sudah ada di `cogs/fun.py`.
 6. Tambahkan nama cog ke `HELP_CATEGORY_NAMES` di `config.py` agar command muncul
    di kategori `>help` yang sesuai (tanpa itu, nama cog dipakai sebagai kategori).
-7. Uji dengan script load cog di bagian verifikasi.
-8. Perbarui `README.md` dan daftar command jika perlu.
+7. Uji dengan script load cog di bagian verifikasi (pastikan command muncul di
+   `client.commands` dan `client.tree.get_commands()`).
+8. Perbarui `README.md` dan daftar command jika perlu; slash command global
+   disinkronkan otomatis saat bot login lewat `setup_hook()`.
 
 ## 10. Git dan Commit
 
@@ -330,34 +361,21 @@ Aturan:
   logika voice.
 - CI menjalankan test pada Python 3.11 dan 3.14; semua test harus tetap offline
   dan tidak membutuhkan token Discord atau `ffmpeg`.
+- Slash command global disinkronkan saat startup lewat `client.tree.sync()`; propagasi
+  perubahan dari Discord bisa tertunda beberapa menit. Alias hanya berlaku di prefix `>`,
+  dan command khusus server tetap menampilkan pesan ramah bila dipanggil di DM.
 - Jika login gagal dengan `LoginFailure: Improper token has been passed.` atau
   `401 Unauthorized`, penyebabnya hampir pasti token yang dimasukkan bukan Bot Token
   Discord yang valid.
 
 ## 12. Roadmap Perbaikan dan Fitur
 
-Terakhir diperbarui: 2026-12-20.
+Terakhir diperbarui: 2026-12-22.
+
+Rencana yang sudah diimplementasikan dipindahkan ke
+[`docs/rencana-selesai.md`](docs/rencana-selesai.md).
 
 ### Kondisi saat ini
-
-**Selesai**
-
-- Migrasi Replit ke homeserver, `.env` permission 600, `.gitignore`, README, dan remote Git.
-- Intent minimal + Message Content Intent, guard `TOKEN`, `on_command_error`, dan logging terstruktur.
-- HTTP async `aiohttp` dengan timeout, error handling, cooldown, cache quote 60 detik, serta validasi response `quote`/`cat`/`sholat`.
-- `zoneinfo` menggantikan `pytz`, konfigurasi terpusat di `config.py`, type hint/docstring, rename class `Fun`/`Productive`, dan penyederhanaan `nh`.
-- `>sholat` memakai myQuran v3 dengan dropdown provinsi/kota dari `data/sholat_locations.json`.
-- `>nrp` aktif; command akademik lain di `cogs/productive.py` sudah dihapus.
-- Musik: package `cogs/music/` dengan `>play`, `>join`, `>pause`, `>resume`, `>skip`, `>forceskip`, `>stop`, `>queue`, `>np`, `>volume`, `>leave`, `>remove`, `>shuffle`, dan `>autoplay`.
-- Sumber musik: YouTube -> metadata Spotify (Web API atau oEmbed) -> SoundCloud; playlist YouTube/Spotify dimuat lazy, prefetch 3 track, batas durasi 15 menit, antrean 100 track.
-- Kontrol voice: skip vote, forceskip, idle disconnect 5 menit, empty-channel disconnect 3 menit, pemulihan voice, dan retry stream setelah kegagalan ffmpeg.
-- Autoplay rekomendasi YouTube Mix, 2 track per refill, riwayat 200 ID, reset saat keluar voice; lagu autoplay disembunyikan dari `>queue` dan dibuang saat pengguna memutar lagu baru agar rekomendasi mengikuti seed terbaru.
-- Test offline untuk musik, help, utils, skip vote, loader package, command API `fun`/`sholat`, `on_command_error`, dan sinkronisasi packaging (`pytest`, tanpa jaringan/`ffmpeg`).
-- Quality gate: Ruff lint/format, pre-commit (Ruff + pytest), dan GitHub Actions CI pada Python 3.11 dan 3.14 untuk push ke `main` dan pull request.
-- Metadata project memakai PEP 621 (`[project]`); Poetry dipin ke 2.5.2 di CI dan Docker, dan `requirements.txt` disinkronkan dengan `[project].dependencies` lewat test packaging.
-- Deployment Docker Compose multi-stage (ffmpeg, Deno, non-root, log rotation, `restart: unless-stopped`) dan dukungan deployment Python non-Docker via `requirements.txt`.
-- Smoke test `scripts/check_music.py` dan runbook update `yt-dlp` di README.
-- Runbook operator di README: restart/update kode, rollback kode dan dependency, serta verifikasi `ffmpeg` dan Deno untuk Docker Compose dan non-Docker.
 
 **Belum ada / batasan**
 
@@ -376,7 +394,6 @@ Tidak ada; prioritas aktif berikutnya ada di Next.
 
 | Item | Detail |
 |---|---|
-| Slash/hybrid commands | Migrasi bertahap tanpa menghilangkan prefix `>`. |
 | Pemeliharaan data sholat | Jalankan `scripts/generate_sholat_locations.py` bila daftar kab/kota API berubah. |
 | Database | SQLite untuk fitur tugas, reminder, atau data kelas jika dibutuhkan. |
 | Monitoring | Health check proses dan notifikasi jika bot mati. |
@@ -397,6 +414,7 @@ Tidak ada; prioritas aktif berikutnya ada di Next.
 - 2026-12-19: migrasi metadata project ke PEP 621, pin Poetry 2.5.2 di CI, dan test sinkronisasi `requirements.txt`.
 - 2026-12-19: test offline untuk `fun`, `sholat`, dan `on_command_error`.
 - 2026-12-20: Dependabot untuk dependency Python/Actions/pre-commit dan runbook operator di README.
+- 2026-12-22: migrasi semua command ke slash/hybrid command, sinkronisasi command tree di `setup_hook`, dan test offline `tests/test_hybrid.py`.
 
 ## 13. Definition of Done
 
@@ -405,8 +423,8 @@ Sebuah perubahan dianggap selesai jika:
 - Kode berhasil dikompilasi.
 - `poetry run ruff check .` dan `poetry run ruff format --check .` lolos.
 - `poetry run pytest` lolos.
-- Semua cog berhasil dimuat.
-- Command terkait diuji minimal secara manual di server test.
+- Semua cog berhasil dimuat dan command hybrid terdaftar di `client.commands` serta `client.tree`.
+- Command terkait diuji minimal secara manual di server test (prefix dan slash).
 - Error API memiliki fallback yang jelas.
 - Tidak ada rahasia yang masuk Git.
 - `pyproject.toml` dan `poetry.lock` konsisten jika dependency berubah.

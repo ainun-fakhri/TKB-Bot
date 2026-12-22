@@ -4,7 +4,7 @@ Bot Discord untuk kelas TKB. Dibuat dengan [discord.py](https://github.com/Rappt
 
 ## Command
 
-Prefix default: `>`
+Prefix default: `>`. Semua command di bawah juga tersedia sebagai slash command dengan nama utama yang sama, misalnya `/help`, `/play`, `/sholat`, dan `/skip`; alias seperti `>qo`, `>p`, `>q`, atau `>ap` hanya berlaku untuk prefix `>`. Parameter slash memakai nama yang sama dengan parameter command, misalnya `/play query:...`, `/volume level:50`, `/remove position:2`, `/autoplay action:on`, atau `/help name:play`.
 
 | Command | Deskripsi |
 |---|---|
@@ -49,10 +49,35 @@ Emoji/emoticon di source code ditulis sebagai escape Unicode ASCII, misalnya `\\
 - **ffmpeg** (untuk musik): `sudo apt-get install ffmpeg` (Linux/WSL) atau `brew install ffmpeg` (macOS). Pastikan tersedia di `PATH`.
 - Spotify API credential (opsional; tanpa credential metadata memakai oEmbed).
 
+## Permission Discord
+
+Undang bot dengan scope OAuth2 `bot` dan `applications.commands` agar slash
+command tersedia di server. Permission minimal bot:
+
+| Permission | Kegunaan |
+|---|---|
+| `View Channels` | Bot bisa melihat channel |
+| `Send Messages` | Mengirim balasan command dan slash |
+| `Embed Links` | Mengirim embed help, jadwal sholat, dan musik |
+| `Read Message History` | Disarankan untuk membalas dan membaca konteks |
+| `Send Messages in Threads` | Opsional jika command dipakai di thread |
+| `Connect` | Masuk ke voice channel untuk fitur musik |
+| `Speak` | Memutar audio di voice channel |
+
+User yang menjalankan slash command juga membutuhkan `Send Messages` dan
+`Use Application Commands` di channel tersebut. Bot tidak perlu diberi
+`Administrator`.
+
+Jika muncul `Missing Permissions` (403/50013), periksa role bot di **Server
+Settings → Roles**, overwrite **Edit Channel → Permissions** (termasuk category
+channel), dan **Server Settings → Integrations**. Invite ulang bot tidak perlu
+kick; Discord memperbarui permission role terkelola bot sesuai URL invite, tetapi
+tidak mengubah overwrite channel/category.
+
 ## Setup
 
 ```bash
-git clone <url-repo> TKB-Bot
+git clone https://github.com/ainun-fakhri/TKB-Bot.git
 cd TKB-Bot
 
 # Gunakan interpreter Python yang tersedia
@@ -72,7 +97,7 @@ poetry install
    # edit .env dan isi TOKEN=...
    ```
 
-2. Aktifkan **Message Content Intent** untuk bot di [Discord Developer Portal](https://discord.com/developers/applications) (tab Bot → Privileged Gateway Intents). Tanpa intent ini, command prefix `>` tidak akan terbaca.
+2. Aktifkan **Message Content Intent** untuk bot di [Discord Developer Portal](https://discord.com/developers/applications) (tab Bot → Privileged Gateway Intents). Tanpa intent ini, command prefix `>` tidak akan terbaca. Pastikan bot diundang dengan scope `bot` dan `applications.commands` agar slash command tersedia di server (lihat [Permission Discord](#permission-discord)). Saat bot login, `setup_hook` memuat semua cog lalu menyinkronkan slash command global secara otomatis; perubahan slash command bisa membutuhkan waktu propagasi dari Discord.
 
 3. (Opsional) Untuk metadata Spotify di jalur fallback, tambah credential di `.env`:
 
@@ -90,6 +115,8 @@ poetry install
 ```bash
 poetry run python main.py
 ```
+
+Saat login, bot memuat cog dan menyinkronkan slash command (`Synced N slash command(s)` di log). Jika sinkronisasi gagal (misalnya jaringan bermasalah), bot tetap berjalan dan error dicatat di log.
 
 ## Docker
 
@@ -196,7 +223,7 @@ tersedia, bot tetap bisa online tetapi join voice tanpa suara atau mencatat
 ## Struktur
 
 ```
-main.py            # entry point, load cogs, command ping
+main.py            # entry point, load cogs, sinkronisasi slash command, ping
 config.py          # konfigurasi terpusat (prefix, timezone, endpoint, cooldown)
 utils.py           # helper murni tanpa I/O
 cogs/
@@ -230,7 +257,10 @@ tests/
   test_fun.py      # test offline command quote dan cat
   test_sholat.py   # test offline lokasi, embed, fallback jadwal sholat
   test_main.py     # test offline on_command_error
+  test_hybrid.py   # test registrasi slash/hybrid command dan sinkronisasi tree
   test_packaging.py # test sinkronisasi requirements.txt
+docs/
+  rencana-selesai.md # arsip rencana yang sudah diimplementasikan
 .github/workflows/ci.yml # CI: compile, lint, format check, pytest (Python 3.11 & 3.14)
 .pre-commit-config.yaml  # hook Ruff dan pytest sebelum commit
 Dockerfile         # multi-stage image runtime
@@ -243,7 +273,7 @@ requirements.txt   # dependency untuk deployment Python non-Docker
 
 ## Data lokasi sholat
 
-`>sholat` memakai API [myQuran v3](https://api.myquran.com/v3/doc) untuk jadwal
+`>sholat` (atau `/sholat`) memakai API [myQuran v3](https://api.myquran.com/v3/doc) untuk jadwal
 dan data statis `data/sholat_locations.json` untuk daftar provinsi serta
 kabupaten/kota. Data statis diperlukan karena endpoint daftar kota v3 tidak
 menyertakan provinsi.

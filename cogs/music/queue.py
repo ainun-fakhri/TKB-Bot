@@ -6,6 +6,7 @@ import logging
 from typing import Optional
 
 import discord
+from discord import app_commands
 from discord.ext import commands
 
 import config
@@ -146,8 +147,11 @@ class MusicQueueView(discord.ui.View):
 class QueueMixin:
     """Command antrean, now playing, shuffle, volume, dan remove."""
 
-    @commands.command(help="Lihat lagu yang sedang diputar", aliases=["np"])
+    @commands.hybrid_command(help="Lihat lagu yang sedang diputar", aliases=["np"])
     async def nowplaying(self, ctx: commands.Context) -> None:
+        if ctx.guild is None:
+            await ctx.send("\u274c Command musik hanya bisa dipakai di server.")
+            return
         player = self.get_player(ctx.guild)
         player.refresh_state()
         if not player.current:
@@ -175,8 +179,11 @@ class QueueMixin:
             embed.set_thumbnail(url=player.current.thumbnail)
         await ctx.send(embed=embed)
 
-    @commands.command(help="Lihat antrean lagu", aliases=["q"])
+    @commands.hybrid_command(help="Lihat antrean lagu", aliases=["q"])
     async def queue(self, ctx: commands.Context) -> None:
+        if ctx.guild is None:
+            await ctx.send("\u274c Command musik hanya bisa dipakai di server.")
+            return
         player = self.get_player(ctx.guild)
         player.refresh_state()
         if not player.visible_queue():
@@ -199,15 +206,22 @@ class QueueMixin:
         view = MusicQueueView(
             author_id=ctx.author.id,
             player=player,
-            prefix=ctx.prefix or config.PREFIX,
+            prefix=(
+                config.PREFIX
+                if ctx.interaction is not None
+                else (ctx.prefix or config.PREFIX)
+            ),
         )
 
         embed = view._build_queue_embed()
         message = await ctx.send(embed=embed, view=view)
         view.attach_message(message)
 
-    @commands.command(help="Acak urutan antrean lagu")
+    @commands.hybrid_command(help="Acak urutan antrean lagu")
     async def shuffle(self, ctx: commands.Context) -> None:
+        if ctx.guild is None:
+            await ctx.send("\u274c Command musik hanya bisa dipakai di server.")
+            return
         player = self.get_player(ctx.guild)
         player.refresh_state()
         if not player.queue:
@@ -219,12 +233,18 @@ class QueueMixin:
             return
         await ctx.send(f"\U0001f500 Antrean diacak ({count} lagu).")
 
-    @commands.command(help="Atur volume musik (0-100)", aliases=["vol"])
+    @commands.hybrid_command(help="Atur volume musik (0-100)", aliases=["vol"])
+    @app_commands.describe(
+        level="Volume 0-100; kosongkan untuk melihat volume saat ini"
+    )
     async def volume(
         self,
         ctx: commands.Context,
         level: Optional[int] = None,
     ) -> None:
+        if ctx.guild is None:
+            await ctx.send("\u274c Command musik hanya bisa dipakai di server.")
+            return
         player = self.get_player(ctx.guild)
         if level is None:
             await ctx.send(f"\U0001f50a Volume saat ini: {player.volume}%")
@@ -235,7 +255,8 @@ class QueueMixin:
             player.voice_client.source.volume = player.volume / 100.0
         await ctx.send(f"\U0001f50a Volume diatur ke {player.volume}%")
 
-    @commands.command(help="Hapus lagu dari antrean berdasarkan nomor")
+    @commands.hybrid_command(help="Hapus lagu dari antrean berdasarkan nomor")
+    @app_commands.describe(position="Nomor lagu di antrean (mulai dari 1)")
     async def remove(
         self,
         ctx: commands.Context,

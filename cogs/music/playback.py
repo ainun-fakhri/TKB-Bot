@@ -8,6 +8,7 @@ import logging
 from typing import Optional
 
 import discord
+from discord import app_commands
 from discord.ext import commands
 
 import config
@@ -24,7 +25,7 @@ class PlaybackMixin:
     async def play_next(
         self,
         player: MusicPlayer,
-        channel: discord.TextChannel,
+        channel: discord.abc.Messageable | commands.Context,
     ) -> None:
         """Putar track berikutnya dari antrean (serial per player)."""
         async with player.playback_lock:
@@ -33,7 +34,7 @@ class PlaybackMixin:
     async def _play_next_locked(
         self,
         player: MusicPlayer,
-        channel: discord.TextChannel,
+        channel: discord.abc.Messageable | commands.Context,
     ) -> None:
         """Loop pemutaran; pemanggil wajib memegang `playback_lock`."""
         voice = player.voice_client
@@ -271,7 +272,7 @@ class PlaybackMixin:
         player: MusicPlayer,
         track: Track,
         token: int,
-        channel: discord.TextChannel,
+        channel: discord.abc.Messageable | commands.Context,
     ) -> None:
         """Resolve ulang stream yang gagal lalu putar track yang sama sekali lagi."""
         async with player.playback_lock:
@@ -290,7 +291,7 @@ class PlaybackMixin:
         self,
         player: MusicPlayer,
         token: int,
-        channel: discord.TextChannel,
+        channel: discord.abc.Messageable | commands.Context,
         *,
         notice: Optional[str] = None,
     ) -> None:
@@ -304,10 +305,11 @@ class PlaybackMixin:
         player.current = None
         await self.play_next(player, channel)
 
-    @commands.command(
+    @commands.hybrid_command(
         help="Putar lagu dari judul, link YouTube, link Spotify, atau playlist YouTube/Spotify",
         aliases=["p"],
     )
+    @app_commands.describe(query="Judul lagu atau link YouTube/Spotify/playlist")
     @commands.cooldown(1, 3, commands.BucketType.guild)
     async def play(
         self,
@@ -395,7 +397,7 @@ class PlaybackMixin:
                 await ctx.send(embed=embed)
                 return
 
-            await self.play_next(player, ctx.channel)
+            await self.play_next(player, ctx)
         finally:
             player.schedule_idle_disconnect_if_idle()
 
@@ -471,7 +473,7 @@ class PlaybackMixin:
         if player.is_playing or player.is_paused or player.preparing is not None:
             self.schedule_prefetch(player)
         else:
-            await self.play_next(player, ctx.channel)
+            await self.play_next(player, ctx)
 
     async def _play_spotify_playlist(
         self,
@@ -555,10 +557,13 @@ class PlaybackMixin:
         if player.is_playing or player.is_paused or player.preparing is not None:
             self.schedule_prefetch(player)
         else:
-            await self.play_next(player, ctx.channel)
+            await self.play_next(player, ctx)
 
-    @commands.command(help="Jeda lagu yang sedang diputar")
+    @commands.hybrid_command(help="Jeda lagu yang sedang diputar")
     async def pause(self, ctx: commands.Context) -> None:
+        if ctx.guild is None:
+            await ctx.send("\u274c Command musik hanya bisa dipakai di server.")
+            return
         player = self.get_player(ctx.guild)
         player.refresh_state()
         if not player.voice_client or not player.is_playing or player.is_paused:
@@ -568,8 +573,11 @@ class PlaybackMixin:
         player.is_paused = True
         await ctx.send("⏸\ufe0f Lagu dijeda.")
 
-    @commands.command(help="Lanjutkan lagu yang dijeda")
+    @commands.hybrid_command(help="Lanjutkan lagu yang dijeda")
     async def resume(self, ctx: commands.Context) -> None:
+        if ctx.guild is None:
+            await ctx.send("\u274c Command musik hanya bisa dipakai di server.")
+            return
         player = self.get_player(ctx.guild)
         player.refresh_state()
         if not player.voice_client or not player.is_paused:
@@ -579,8 +587,11 @@ class PlaybackMixin:
         player.is_paused = False
         await ctx.send("▶\ufe0f Lagu dilanjutkan.")
 
-    @commands.command(help="Hentikan musik dan hapus antrean")
+    @commands.hybrid_command(help="Hentikan musik dan hapus antrean")
     async def stop(self, ctx: commands.Context) -> None:
+        if ctx.guild is None:
+            await ctx.send("\u274c Command musik hanya bisa dipakai di server.")
+            return
         player = self.get_player(ctx.guild)
         player.refresh_state()
         if not (

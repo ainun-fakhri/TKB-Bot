@@ -2868,7 +2868,7 @@ def test_play_youtube_playlist_enqueues_lazy_tracks_without_resolving(
         assert [track.title for track in player.queue] == ["A", "B"]
         assert all(track.requester_id == ctx.author.id for track in player.queue)
         assert resolved_calls == []
-        assert started == [ctx.channel]
+        assert started == [ctx]
         embed = ctx.channel.messages[-1]
         assert any(
             field.name == "Dilewati" and field.value == "2" for field in embed.fields
@@ -2911,7 +2911,7 @@ def test_play_spotify_playlist_builds_lazy_tracks_without_resolving(
         assert all(track.requester_id == ctx.author.id for track in player.queue)
         assert all(not track.is_resolved for track in player.queue)
         assert resolved_calls == []
-        assert started == [ctx.channel]
+        assert started == [ctx]
         embed = ctx.channel.messages[-1]
         assert any(
             field.name == "Dilewati" and field.value == "1" for field in embed.fields
@@ -3245,7 +3245,7 @@ def test_skip_by_requester_skips_immediately(
         await cog.skip.callback(cog, requester_ctx)
 
         assert player.voice_client.stop_calls == 1
-        assert called == [requester_ctx.channel]
+        assert called == [requester_ctx]
         assert player.skip_vote is None
 
     asyncio.run(run())
@@ -3292,7 +3292,7 @@ def test_second_non_requester_vote_passes_and_skips(
 
         assert player.skip_vote is None
         assert player.voice_client.stop_calls == 1
-        assert called == [other.channel]
+        assert called == [other]
 
     asyncio.run(run())
 
@@ -3316,7 +3316,7 @@ def test_two_person_channel_requires_requester_to_skip(
 
         await cog.skip.callback(cog, requester_ctx)
         assert player.voice_client.stop_calls == 1
-        assert called == [requester_ctx.channel]
+        assert called == [requester_ctx]
 
     asyncio.run(run())
 
@@ -3337,7 +3337,7 @@ def test_skip_when_requester_absent_skips_directly(
 
         assert player.skip_vote is None
         assert player.voice_client.stop_calls == 1
-        assert called == [ctx.channel]
+        assert called == [ctx]
 
     asyncio.run(run())
 
@@ -3358,7 +3358,7 @@ def test_skip_track_with_unknown_requester_skips_directly(
 
         assert player.skip_vote is None
         assert player.voice_client.stop_calls == 1
-        assert called == [ctx.channel]
+        assert called == [ctx]
 
     asyncio.run(run())
 
@@ -3464,7 +3464,7 @@ def test_vote_passes_while_paused(
         await cog.skip.callback(cog, other)
 
         assert player.voice_client.stop_calls == 1
-        assert called == [other.channel]
+        assert called == [other]
 
     asyncio.run(run())
 
@@ -3492,7 +3492,7 @@ def test_forceskip_admin_skips_from_outside_voice(
         await cog.forceskip.callback(cog, ctx)
 
         assert player.voice_client.stop_calls == 1
-        assert called == [ctx.channel]
+        assert called == [ctx]
 
     asyncio.run(run())
 

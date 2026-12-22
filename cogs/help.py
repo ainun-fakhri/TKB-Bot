@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 
 import discord
+from discord import app_commands
 from discord.ext import commands
 
 import config
@@ -430,14 +431,19 @@ class Help(commands.Cog):
             hint = f" Jalankan `{prefix}help` untuk melihat daftar command."
         await ctx.send(f"Command `{query}` tidak ditemukan.{hint}")
 
-    @commands.command(help="Menampilkan daftar command atau detail satu command")
+    @commands.hybrid_command(help="Menampilkan daftar command atau detail satu command")
+    @app_commands.describe(name="Nama command yang ingin dilihat detailnya")
     async def help(
         self,
         ctx: commands.Context,
         *,
         name: str | None = None,
     ) -> None:
-        prefix = ctx.prefix or config.PREFIX
+        prefix = (
+            config.PREFIX
+            if ctx.interaction is not None
+            else (ctx.prefix or config.PREFIX)
+        )
         entries = self.build_entries(prefix)
 
         query = (name or "").strip()
@@ -465,7 +471,8 @@ class Help(commands.Cog):
             title="\U0001f4d6 Daftar Command",
             description=(
                 f"Gunakan dropdown di bawah untuk memilih kategori.\n"
-                f"Atau ketik `{prefix}help <command>` untuk detail satu command."
+                f"Atau ketik `{prefix}help <command>` atau `/help` untuk detail "
+                "satu command."
             ),
             colour=EMBED_COLOUR,
         )

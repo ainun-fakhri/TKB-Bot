@@ -394,11 +394,12 @@ class VoiceMixin:
             "Gunakan `>play` atau `>join` untuk mencoba lagi.",
         )
 
-    @commands.command(help="Bot bergabung ke voice channel Anda")
+    @commands.hybrid_command(help="Bot bergabung ke voice channel Anda")
     async def join(self, ctx: commands.Context) -> None:
         if ctx.guild is None:
             await ctx.send("\u274c Command musik hanya bisa dipakai di server.")
             return
+        await ctx.defer()
         player = self.get_player(ctx.guild)
         player.last_text_channel = ctx.channel
         player.refresh_state()
@@ -418,7 +419,7 @@ class VoiceMixin:
 
         await ctx.send(f"\U0001f50a Bot bergabung ke **{channel.name}**.")
 
-    @commands.command(help="Bot keluar dari voice channel")
+    @commands.hybrid_command(help="Bot keluar dari voice channel")
     async def leave(self, ctx: commands.Context) -> None:
         if ctx.guild is None:
             await ctx.send("\u274c Command musik hanya bisa dipakai di server.")

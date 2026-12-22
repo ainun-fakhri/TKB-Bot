@@ -28,7 +28,7 @@ class SkipVoteView(discord.ui.View):
         cog: Music,
         player: MusicPlayer,
         track: Track,
-        channel: discord.abc.Messageable,
+        channel: discord.abc.Messageable | commands.Context,
         initial_voter_id: int | None = None,
     ) -> None:
         super().__init__(timeout=config.MUSIC_SKIP_VOTE_TIMEOUT_SECONDS)
@@ -175,7 +175,7 @@ class SkipVoteMixin:
     async def _perform_skip(
         self,
         player: MusicPlayer,
-        channel: discord.abc.Messageable,
+        channel: discord.abc.Messageable | commands.Context,
         *,
         announce: bool = True,
     ) -> None:
@@ -206,7 +206,7 @@ class SkipVoteMixin:
         self,
         player: MusicPlayer,
         track: Track,
-        channel: discord.abc.Messageable,
+        channel: discord.abc.Messageable | commands.Context,
         user_id: int,
     ) -> None:
         """Buat atau tambah vote skip untuk track."""
@@ -285,8 +285,11 @@ class SkipVoteMixin:
             # Belum lolos: update embed
             await vote.message.edit(embed=vote.build_embed(), view=vote)
 
-    @commands.command(help="Lewati ke lagu berikutnya")
+    @commands.hybrid_command(help="Lewati ke lagu berikutnya")
     async def skip(self, ctx: commands.Context) -> None:
+        if ctx.guild is None:
+            await ctx.send("\u274c Command musik hanya bisa dipakai di server.")
+            return
         player = self.get_player(ctx.guild)
         player.refresh_state()
 
@@ -306,10 +309,10 @@ class SkipVoteMixin:
         if ctx.author.id == track.requester_id or not self._requester_present(
             player, track
         ):
-            await self._perform_skip(player, ctx.channel)
+            await self._perform_skip(player, ctx)
         else:
             # Selain itu: vote
-            await self._submit_skip_vote(player, track, ctx.channel, ctx.author.id)
+            await self._submit_skip_vote(player, track, ctx, ctx.author.id)
 
     def _is_admin_or_owner(self, ctx: commands.Context) -> bool:
         """True jika pengguna adalah admin atau owner server."""
@@ -319,7 +322,7 @@ class SkipVoteMixin:
             or getattr(ctx.guild, "owner_id", None) == ctx.author.id
         )
 
-    @commands.command(
+    @commands.hybrid_command(
         help="Lewati lagu segera tanpa vote (admin/owner)",
         aliases=["fs"],
     )
@@ -337,4 +340,4 @@ class SkipVoteMixin:
             await ctx.send("\u274c Tidak ada lagu yang diputar.")
             return
 
-        await self._perform_skip(player, ctx.channel)
+        await self._perform_skip(player, ctx)

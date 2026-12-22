@@ -166,7 +166,7 @@ class Sholat(commands.Cog):
         embed.set_footer(text="Sumber: myQuran · Kemenag RI")
         return embed
 
-    @commands.command(
+    @commands.hybrid_command(
         help="Menampilkan jadwal sholat berdasarkan provinsi dan kota",
     )
     @commands.cooldown(

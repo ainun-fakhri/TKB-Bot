@@ -14,7 +14,7 @@ class Productive(commands.Cog):
         self.client = client
 
     # nrp
-    @commands.command(help="Menampilkan daftar NRP dan nama mahasiswa")
+    @commands.hybrid_command(help="Menampilkan daftar NRP dan nama mahasiswa")
     async def nrp(self, ctx: commands.Context) -> None:
         nrp_nama = "3221600032:\tTeddy Koes Endra Bakti\n"
         nrp_nama += "3221600033:\tAulia Ahda Ihsana\n"

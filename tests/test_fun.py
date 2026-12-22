@@ -14,6 +14,10 @@ from cogs.fun import Fun
 class _FakeContext:
     def __init__(self) -> None:
         self.messages: list[str] = []
+        self.deferred = False
+
+    async def defer(self) -> None:
+        self.deferred = True
 
     async def send(self, message: str) -> None:
         self.messages.append(message)
@@ -140,3 +144,39 @@ def test_cat_command_sends_fallback_on_failure(monkeypatch, failure: str) -> Non
             await cog.cog_unload()
 
     assert asyncio.run(run()) == ["Maaf, layanan fakta kucing sedang tidak tersedia."]
+
+
+def test_quote_command_defers_interaction_before_network() -> None:
+    async def run():
+        cog = Fun(client=SimpleNamespace())
+        try:
+
+            async def fake_fetch_json(url: str):
+                raise asyncio.TimeoutError
+
+            cog.quote_cache.set("Hidup itu indah -Penulis")
+            ctx = _FakeContext()
+            await cog.quote.callback(cog, ctx)
+            return ctx.deferred
+        finally:
+            await cog.cog_unload()
+
+    assert asyncio.run(run()) is True
+
+
+def test_cat_command_defers_interaction_before_network(monkeypatch) -> None:
+    async def run():
+        cog = Fun(client=SimpleNamespace())
+        try:
+
+            async def fake_fetch_json(url: str):
+                return {"fact": "Kucing tidur 16 jam sehari."}
+
+            monkeypatch.setattr(cog, "fetch_json", fake_fetch_json)
+            ctx = _FakeContext()
+            await cog.cat.callback(cog, ctx)
+            return ctx.deferred
+        finally:
+            await cog.cog_unload()
+
+    assert asyncio.run(run()) is True
